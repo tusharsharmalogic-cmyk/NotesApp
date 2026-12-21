@@ -168,6 +168,20 @@ def del_subject(i):
     return jsonify(ok=True)
 
 
+@app.patch("/api/subjects/<i>/order")
+def reorder_subject(i):
+    ids = body().get("ids") or []
+    with lock:
+        d = load()
+        s = find_s(d, i)
+        if not s:
+            abort(404)
+        order = {x: k for k, x in enumerate(ids)}
+        s["chapters"].sort(key=lambda c: order.get(c["id"], 10**9))
+        save(d)
+    return jsonify(ok=True)
+
+
 # ---------- chapters ----------
 @app.post("/api/subjects/<sid>/chapters")
 def add_chapter(sid):
@@ -207,6 +221,20 @@ def del_chapter(i):
     return jsonify(ok=True)
 
 
+@app.patch("/api/chapters/<i>/order")
+def reorder_chapter(i):
+    ids = body().get("ids") or []
+    with lock:
+        d = load()
+        _, c = find_c(d, i)
+        if not c:
+            abort(404)
+        order = {x: k for k, x in enumerate(ids)}
+        c["notes"].sort(key=lambda n: order.get(n["id"], 10**9))
+        save(d)
+    return jsonify(ok=True)
+
+
 # ---------- notes ----------
 @app.post("/api/chapters/<cid>/notes")
 def add_note(cid):
@@ -234,6 +262,8 @@ def edit_note(i):
             n["title"] = str(b["title"]).strip() or "Untitled"
         if "content" in b:
             n["content"] = str(b["content"])
+        if "highlights" in b and isinstance(b["highlights"], list):
+            n["highlights"] = b["highlights"]
         n["updated"] = int(time.time())
         save(d)
     return jsonify(updated=n["updated"])

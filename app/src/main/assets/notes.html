@@ -6,28 +6,34 @@
 <meta name="theme-color" content="#0d1b27">
 <title>IMU-CET Notes</title>
 <style>
-:root{--bg:#e9eef0;--sf:#fff;--ink:#13222f;--mut:#5d6d7a;--ln:#cfd9de;--ac:#1d5fa8;--ac2:#d9a21b;--cd:#f4f7f8}
+:root{--bg:#e9eef0;--sf:#fff;--ink:#13222f;--mut:#5d6d7a;--ln:#cfd9de;--ac:#1d5fa8;--ac2:#d9a21b;--cd:#f4f7f8;--hh:40px}
 [data-theme=dark]{--bg:#0d1b27;--sf:#142634;--ink:#e3ebf0;--mut:#8fa3b2;--ln:#253d4f;--ac:#6fb0ff;--ac2:#e8b73a;--cd:#18303f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--sf);border-bottom:2px solid var(--ac)}
-header h1{flex:1;margin:0;font-size:1.05rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ib{border:0;background:none;color:var(--ink);font-size:1.25rem;min-width:40px;height:40px;border-radius:8px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:4px;height:var(--hh);padding:0 8px;background:var(--sf);border-bottom:2px solid var(--ac)}
+header h1{flex:1;margin:0;font-size:1rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{border:0;background:none;color:var(--ink);font-size:1.15rem;min-width:34px;height:32px;border-radius:8px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .ib:active{background:var(--cd)}
-main{max-width:760px;margin:0 auto;padding:14px 12px 96px}
-.bc{color:var(--mut);font-size:.85rem;margin:0 2px 10px}
-.search{width:100%;padding:12px 14px;font-size:1rem;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);margin-bottom:12px}
-.card{display:block;text-decoration:none;color:var(--ink);background:var(--sf);border:1px solid var(--ln);border-left:6px solid hsl(var(--h,210) 55% 45%);border-radius:10px;padding:12px 14px;margin-bottom:9px}
+main{max-width:760px;margin:0 auto;padding:12px 12px 96px}
+.search{width:100%;padding:11px 14px;font-size:1rem;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);margin-bottom:12px}
+.card{display:flex;align-items:stretch;background:var(--sf);border:1px solid var(--ln);border-left:6px solid hsl(var(--h,210) 55% 45%);border-radius:10px;margin-bottom:9px;overflow:hidden}
 .card:active{background:var(--cd)}
-.card b{display:block;font-size:1.05rem}
-.card small{color:var(--mut)}
+.card.plain{display:block;padding:12px 14px}
+.card.plain b{display:block;font-size:1.05rem}
+.card.plain small{display:block;color:var(--mut)}
+.card .drag{flex:none;width:34px;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:1.15rem;touch-action:none;user-select:none;cursor:grab;background:transparent}
+.card .drag:active{cursor:grabbing}
+.card.dragging{opacity:.9;box-shadow:0 4px 16px rgba(0,0,0,.25);position:relative;z-index:10}
+.card .cin{flex:1;text-decoration:none;color:var(--ink);padding:12px 14px 12px 4px;min-width:0;display:block}
+.card .cin b{display:block;font-size:1.05rem}
+.card .cin small{color:var(--mut);display:block}
 .empty{color:var(--mut);text-align:center;padding:40px 16px}
 mark{background:var(--ac2);color:#000;border-radius:3px;padding:0 2px}
 #fab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ac);color:#fff;border:0;border-radius:28px;padding:14px 20px;font-size:1rem;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.3);cursor:pointer}
 [data-theme=dark] #fab{color:#06121c}
 .nt{font:700 1.6rem/1.25 Georgia,"Noto Serif",serif;margin:4px 0 14px}
 .tin{width:100%;font:700 1.3rem system-ui;padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);margin-bottom:8px}
-.tb{display:flex;gap:4px;overflow-x:auto;padding:6px 0;position:sticky;top:57px;background:var(--bg);z-index:4}
+.tb{display:flex;gap:4px;overflow-x:auto;padding:6px 0;position:sticky;top:var(--hh);background:var(--bg);z-index:4}
 .tb button{flex:none;min-width:42px;height:40px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);border-radius:8px;font-size:1rem;cursor:pointer}
 .tb button:active{background:var(--cd)}
 #ta{width:100%;min-height:60vh;padding:12px;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font:15px/1.55 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
@@ -59,6 +65,7 @@ mark{background:var(--ac2);color:#000;border-radius:3px;padding:0 2px}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hue=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7);
+const escapeRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 let DB={subjects:[]},cur=null,editing=false,startEdit=false,timer=null,pending=null;
 
 /* ---------- libs: local copy first, CDN fallback ---------- */
@@ -105,11 +112,62 @@ const empty=t=>`<div class="empty">${t}</div>`;
 function theme(){const d=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=d;localStorage.setItem('theme',d)}
 document.documentElement.dataset.theme=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
 
+/* ---------- drag reorder ---------- */
+function enableSort(container, onReorder){
+  let drag=null;
+  container.querySelectorAll('.drag').forEach(h=>{
+    h.addEventListener('pointerdown', e=>{
+      const card=h.closest('[data-id]'); if(!card)return;
+      e.preventDefault();
+      drag={card, h, startY:e.clientY};
+      try{h.setPointerCapture(e.pointerId)}catch(_){}
+      card.classList.add('dragging');
+      h.onpointermove=onMove;
+      h.onpointerup=h.onpointercancel=onUp;
+    });
+  });
+  function onMove(e){
+    if(!drag)return;
+    const y=e.clientY, card=drag.card;
+    const dy=y-drag.startY;
+    card.style.transform=`translateY(${dy}px)`;
+    const all=[...container.querySelectorAll('[data-id]')];
+    const idx=all.indexOf(card);
+    let moved=false;
+    if(idx+1<all.length){
+      const r=all[idx+1].getBoundingClientRect();
+      if(y>r.top+r.height/2){container.insertBefore(card,all[idx+1].nextSibling);moved=true}
+    }
+    if(!moved && idx-1>=0){
+      const r=all[idx-1].getBoundingClientRect();
+      if(y<r.top+r.height/2){container.insertBefore(card,all[idx-1]);moved=true}
+    }
+    if(moved){drag.startY=e.clientY;card.style.transform=''}
+  }
+  function onUp(){
+    if(!drag)return;
+    const {card,h}=drag;
+    h.onpointermove=h.onpointerup=h.onpointercancel=null;
+    card.classList.remove('dragging');
+    card.style.transform='';
+    drag=null;
+    const ids=[...container.querySelectorAll('[data-id]')].map(c=>c.dataset.id);
+    onReorder(ids);
+  }
+}
+
+function cardHTML(id, title, sub, href, hueVal){
+  return `<div class="card" data-id="${id}" style="--h:${hueVal}">
+    <div class="drag" title="Drag to reorder">≡</div>
+    <a class="cin" href="${href}"><b>${title}</b><small>${sub}</small></a>
+  </div>`;
+}
+
 /* ---------- views ---------- */
 function viewHome(){
   head('IMU-CET Notes',null,'<a class="ib" href="/api/export" download title="Backup">⬇</a>');
   const cards=DB.subjects.map(s=>{const nn=s.chapters.reduce((a,c)=>a+c.notes.length,0);
-    return `<a class="card" style="--h:${hue(s.name)}" href="#/s/${s.id}"><b>${esc(s.name)}</b><small>${s.chapters.length} chapters · ${nn} notes</small></a>`}).join('');
+    return `<a class="card plain" style="--h:${hue(s.name)}" href="#/s/${s.id}"><b>${esc(s.name)}</b><small>${s.chapters.length} chapters · ${nn} notes</small></a>`}).join('');
   $('#app').innerHTML=`<input id="q" class="search" placeholder="Saare notes me search karo" oninput="search(this.value)"><div id="res"></div><div id="list">${cards||empty('Abhi koi subject nahi hai.<br>+ Subject dabake pehla subject add karo.')}</div>`;
   fab('+ Subject',addSubject);
 }
@@ -120,43 +178,63 @@ function search(q){
   for(const s of DB.subjects)for(const c of s.chapters)for(const n of c.notes){
     const t=(n.title+'\n'+n.content),i=t.toLowerCase().indexOf(q);if(i<0)continue;
     const sn=esc(plain(t.slice(Math.max(0,i-40),i+90))).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),m=>`<mark>${m}</mark>`);
-    out.push(`<a class="card" style="--h:${hue(s.name)}" href="#/n/${n.id}"><b>${esc(n.title)}</b><small>${esc(s.name)} › ${esc(c.name)}</small><br><small>${sn}</small></a>`)}
+    out.push(`<a class="card plain" style="--h:${hue(s.name)}" href="#/n/${n.id}"><b>${esc(n.title)}</b><small>${esc(s.name)} › ${esc(c.name)}</small><br><small>${sn}</small></a>`)}
   $('#res').innerHTML=out.join('')||empty('Kuch nahi mila.');
 }
 function viewSubject(id){
   const s=findS(id);if(!s)return go('#/');
   head(s.name,'#/',`<button class="ib" onclick="renameItem('s','${id}')">✏️</button><button class="ib" onclick="delItem('s','${id}')">🗑</button>`);
-  $('#app').innerHTML=s.chapters.map(c=>`<a class="card" style="--h:${hue(s.name)}" href="#/c/${c.id}"><b>${esc(c.name)}</b><small>${c.notes.length} notes</small></a>`).join('')||empty('Is subject me abhi koi chapter nahi.<br>+ Chapter dabake add karo.');
+  $('#app').innerHTML=`<div id="clist">`+(s.chapters.map(c=>cardHTML(c.id, esc(c.name), c.notes.length+' notes', '#/c/'+c.id, hue(s.name))).join('')||empty('Is subject me abhi koi chapter nahi.<br>+ Chapter dabake add karo.'))+'</div>';
+  const cl=$('#clist');
+  if(cl&&cl.children.length>1){
+    enableSort(cl, async ids=>{
+      s.chapters=ids.map(x=>s.chapters.find(c=>c.id===x)).filter(Boolean);
+      try{await api('PATCH',`/api/subjects/${id}/order`,{ids})}catch(e){console.error(e)}
+    });
+  }
   fab('+ Chapter',()=>addChapter(id));
 }
 function viewChapter(id){
   const{s,c}=findC(id);if(!c)return go('#/');
   head(c.name,'#/s/'+s.id,`<button class="ib" onclick="renameItem('c','${id}')">✏️</button><button class="ib" onclick="delItem('c','${id}')">🗑</button>`);
-  $('#app').innerHTML=`<div class="bc">${esc(s.name)}</div>`+(c.notes.map(n=>`<a class="card" style="--h:${hue(s.name)}" href="#/n/${n.id}"><b>${esc(n.title)}</b><small>${esc(plain(n.content).slice(0,80))||'Khali note'} · ${when(n.updated)}</small></a>`).join('')||empty('Is chapter me abhi koi note nahi.<br>+ Note dabake likhna shuru karo.'));
+  $('#app').innerHTML=`<div id="nlist">`+(c.notes.map(n=>cardHTML(n.id, esc(n.title), (esc(plain(n.content).slice(0,80))||'Khali note')+' · '+when(n.updated), '#/n/'+n.id, hue(s.name))).join('')||empty('Is chapter me abhi koi note nahi.<br>+ Note dabake likhna shuru karo.'))+'</div>';
+  const nl=$('#nlist');
+  if(nl&&nl.children.length>1){
+    enableSort(nl, async ids=>{
+      c.notes=ids.map(x=>c.notes.find(n=>n.id===x)).filter(Boolean);
+      try{await api('PATCH',`/api/chapters/${id}/order`,{ids})}catch(e){console.error(e)}
+    });
+  }
   fab('+ Note',()=>addNote(id));
 }
 function viewNote(id){
   const f=findN(id);if(!f.n)return go('#/');
   cur=f;editing=startEdit;startEdit=false;
-  head(f.n.title,'#/c/'+f.c.id,`<button class="ib" id="eb" onclick="toggleEdit()"></button><button class="ib" onclick="delItem('n','${id}')">🗑</button>`);
+  head(f.n.title,'#/c/'+f.c.id,`<button class="ib" id="hbtn" onclick="highlightSel()" title="Highlight selected text">🖍</button><button class="ib" id="eb" onclick="toggleEdit()"></button><button class="ib" onclick="delItem('n','${id}')">🗑</button>`);
   fab(null);renderNote();
 }
 async function renderNote(){
   const{s,c,n}=cur;$('#eb').textContent=editing?'✓':'✏️';
+  $('#hbtn').hidden=editing;
   if(!editing){
-    $('#app').innerHTML=`<div class="bc">${esc(s.name)} › ${esc(c.name)}</div><h2 class="nt">${esc(n.title)}</h2><div class="md" id="md"></div>`;
-    $('#md').innerHTML=n.content.trim()?await renderMD(n.content):empty('Note khali hai. ✏️ dabake likhna shuru karo.');return;
+    $('#app').innerHTML=`<h2 class="nt">${esc(n.title)}</h2><div class="md" id="md"></div>`;
+    $('#md').innerHTML=n.content.trim()?await renderMD(n.content):empty('Note khali hai. ✏️ dabake likhna shuru karo.');
+    applyHl($('#md'), n.highlights||[]);
+    return;
   }
-  $('#app').innerHTML=`<div class="bc">${esc(s.name)} › ${esc(c.name)}</div>
+  $('#app').innerHTML=`
   <input class="tin" id="ti" value="${esc(n.title)}" placeholder="Note ka title">
   <div class="tb">
+   <button onclick="$('#fi').click()" title="Image">📷</button>
+   <button onclick="$('#mdin').click()" title="Import .md">📄</button>
    <button onclick="pre('## ')">H</button><button onclick="wrap('**','**','bold')"><b>B</b></button><button onclick="wrap('*','*','italic')"><i>I</i></button>
    <button onclick="pre('- ')">•</button><button onclick="pre('- [ ] ')">☑</button>
    <button onclick="wrap('$','$','x^2')">ƒ</button><button onclick="wrap('\n$$\n','\n$$\n','\\frac{a}{b}')">∑</button>
    <button onclick="ins('\n| A | B |\n|---|---|\n| 1 | 2 |\n')">▦</button><button onclick="wrap('\`','\`','code')">&lt;/&gt;</button>
-   <button onclick="$('#fi').click()">📷</button><button id="pb" onclick="togglePrev()">👁</button>
+   <button id="pb" onclick="togglePrev()">👁</button>
   </div>
   <input type="file" id="fi" accept="image/*" multiple hidden>
+  <input type="file" id="mdin" accept=".md,.markdown,text/markdown,text/plain" hidden>
   <textarea id="ta" placeholder="Markdown me likho. Formula: $v=u+at$"></textarea>
   <div id="pv" class="md" hidden></div><div id="stat"></div>`;
   const ta=$('#ta');ta.value=n.content;
@@ -164,12 +242,23 @@ async function renderNote(){
   $('#ti').oninput=e=>{n.title=e.target.value;queueSave()};
   ta.onpaste=async e=>{const fs=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();for(const f of fs)await upImg(f)}};
   $('#fi').onchange=async e=>{for(const f of e.target.files)await upImg(f);e.target.value=''};
+  $('#mdin').onchange=async e=>{
+    const f=e.target.files[0]; if(!f)return;
+    const txt=await f.text();
+    const st=$('#stat'); if(st)st.textContent='Import ho raha hai…';
+    const c0=ta.selectionStart, c1=ta.selectionEnd;
+    const sep=(c0>0 && ta.value[c0-1]!=='\n')?'\n':'';
+    ta.setRangeText(sep+txt+'\n', c0, c1, 'end');
+    ta.focus(); fire();
+    if(st)st.textContent='✓ Import ho gaya';
+    e.target.value='';
+  };
   ta.focus();
 }
 function toggleEdit(){doSave();editing=!editing;renderNote()}
 async function togglePrev(){
   const ta=$('#ta'),pv=$('#pv');
-  if(pv.hidden){pv.innerHTML=await renderMD(ta.value);pv.hidden=true===false;pv.hidden=false;ta.hidden=true}
+  if(pv.hidden){pv.innerHTML=await renderMD(ta.value);pv.hidden=false;ta.hidden=true}
   else{pv.hidden=true;ta.hidden=false}
 }
 
@@ -195,6 +284,70 @@ async function upImg(file){
     const r=await fetch('/api/upload',{method:'POST',body:fd});if(!r.ok)throw 0;
     ins('\n![]('+(await r.json()).url+')\n');
   }catch(e){if(st)st.textContent='Image upload fail hui. Dobara try karo.'}
+}
+
+/* ---------- highlights (view-mode, persisted) ---------- */
+function textOf(node){
+  const w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+  let s='',n;while(n=w.nextNode())s+=n.nodeValue;return s;
+}
+function applyHl(root, hls){
+  if(!hls||!hls.length)return;
+  for(const h of hls){
+    if(!h.text)continue;
+    const walker=document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes=[];let n;
+    while(n=walker.nextNode())nodes.push(n);
+    const joined=nodes.map(t=>t.nodeValue).join('');
+    let count=0, idx=-1;
+    const re=new RegExp(escapeRe(h.text),'g');
+    let m;
+    while(m=re.exec(joined)){
+      if(count===(h.occ||0)){idx=m.index;break}
+      count++;
+    }
+    if(idx<0)continue;
+    let pos=0;
+    for(const t of nodes){
+      const tstart=pos, tend=pos+t.nodeValue.length;
+      if(tend>idx && tstart<idx+h.text.length){
+        const from=Math.max(0,idx-tstart);
+        const to=Math.min(t.nodeValue.length, idx+h.text.length-tstart);
+        const before=t.nodeValue.slice(0,from);
+        const mid=t.nodeValue.slice(from,to);
+        const after=t.nodeValue.slice(to);
+        const parent=t.parentNode;
+        if(before)parent.insertBefore(document.createTextNode(before), t);
+        const mark=document.createElement('mark');
+        mark.style.background=h.color;
+        mark.textContent=mid;
+        parent.insertBefore(mark, t);
+        if(after)parent.insertBefore(document.createTextNode(after), t);
+        parent.removeChild(t);
+      }
+      pos=tend;
+    }
+  }
+}
+async function highlightSel(){
+  const sel=getSelection();
+  if(!sel.rangeCount||sel.isCollapsed){alert('Pehle text select karo.');return}
+  const range=sel.getRangeAt(0);
+  const mdEl=$('#md');
+  if(!mdEl||!mdEl.contains(range.commonAncestorContainer)){alert('Note ke andar text select karo.');return}
+  const text=textOf(range.cloneContents());
+  if(!text.trim())return;
+  const preR=document.createRange();
+  preR.selectNodeContents(mdEl);
+  preR.setEnd(range.startContainer, range.startOffset);
+  const beforeText=textOf(preR.cloneContents());
+  const occ=(beforeText.match(new RegExp(escapeRe(text),'g'))||[]).length;
+  const color=prompt('Color hex (bina # ke):','ffe066');
+  if(!color)return;
+  cur.n.highlights=[...(cur.n.highlights||[]), {text, occ, color:'#'+color.replace(/^#/,'')}];
+  try{await api('PATCH','/api/notes/'+cur.n.id,{highlights:cur.n.highlights})}catch(e){console.error(e)}
+  sel.removeAllRanges();
+  await renderNote();
 }
 
 /* ---------- autosave ---------- */
