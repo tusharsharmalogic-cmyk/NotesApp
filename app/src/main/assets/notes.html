@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1b27">
+<title>IMU-CET Notes</title>
+<style>
+:root{--bg:#e9eef0;--sf:#fff;--ink:#13222f;--mut:#5d6d7a;--ln:#cfd9de;--ac:#1d5fa8;--ac2:#d9a21b;--cd:#f4f7f8}
+[data-theme=dark]{--bg:#0d1b27;--sf:#142634;--ink:#e3ebf0;--mut:#8fa3b2;--ln:#253d4f;--ac:#6fb0ff;--ac2:#e8b73a;--cd:#18303f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--sf);border-bottom:2px solid var(--ac)}
+header h1{flex:1;margin:0;font-size:1.05rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{border:0;background:none;color:var(--ink);font-size:1.25rem;min-width:40px;height:40px;border-radius:8px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.ib:active{background:var(--cd)}
+main{max-width:760px;margin:0 auto;padding:14px 12px 96px}
+.bc{color:var(--mut);font-size:.85rem;margin:0 2px 10px}
+.search{width:100%;padding:12px 14px;font-size:1rem;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);margin-bottom:12px}
+.card{display:block;text-decoration:none;color:var(--ink);background:var(--sf);border:1px solid var(--ln);border-left:6px solid hsl(var(--h,210) 55% 45%);border-radius:10px;padding:12px 14px;margin-bottom:9px}
+.card:active{background:var(--cd)}
+.card b{display:block;font-size:1.05rem}
+.card small{color:var(--mut)}
+.empty{color:var(--mut);text-align:center;padding:40px 16px}
+mark{background:var(--ac2);color:#000;border-radius:3px;padding:0 2px}
+#fab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ac);color:#fff;border:0;border-radius:28px;padding:14px 20px;font-size:1rem;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.3);cursor:pointer}
+[data-theme=dark] #fab{color:#06121c}
+.nt{font:700 1.6rem/1.25 Georgia,"Noto Serif",serif;margin:4px 0 14px}
+.tin{width:100%;font:700 1.3rem system-ui;padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);margin-bottom:8px}
+.tb{display:flex;gap:4px;overflow-x:auto;padding:6px 0;position:sticky;top:57px;background:var(--bg);z-index:4}
+.tb button{flex:none;min-width:42px;height:40px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);border-radius:8px;font-size:1rem;cursor:pointer}
+.tb button:active{background:var(--cd)}
+#ta{width:100%;min-height:60vh;padding:12px;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font:15px/1.55 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+#stat{color:var(--mut);font-size:.85rem;margin:6px 2px}
+.md{font:1.05rem/1.7 Georgia,"Noto Serif",serif;overflow-wrap:anywhere}
+.md h1,.md h2,.md h3{font-family:system-ui,sans-serif;line-height:1.3;margin:1.3em 0 .4em}
+.md h1{font-size:1.4rem;border-bottom:2px solid var(--ac);padding-bottom:4px}
+.md h2{font-size:1.2rem;color:var(--ac)}
+.md img{max-width:100%;border-radius:8px;border:1px solid var(--ln);cursor:zoom-in}
+.md table{display:block;overflow-x:auto;border-collapse:collapse}
+.md th,.md td{border:1px solid var(--ln);padding:6px 10px}
+.md th{background:var(--cd)}
+.md code{background:var(--cd);padding:1px 5px;border-radius:4px;font-size:.9em}
+.md pre{background:var(--cd);padding:12px;border-radius:8px;overflow-x:auto}
+.md pre code{padding:0;background:none}
+.md blockquote{margin:1em 0;padding:2px 14px;border-left:4px solid var(--ac2);color:var(--mut)}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
+.plain{white-space:pre-wrap}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);overflow:auto;z-index:20;display:none}
+#lb img{width:100%;display:block}
+</style>
+</head>
+<body>
+<header id="hd"></header>
+<main id="app"></main>
+<button id="fab" hidden></button>
+<div id="lb"><img alt=""></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hue=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7);
+let DB={subjects:[]},cur=null,editing=false,startEdit=false,timer=null,pending=null;
+
+/* ---------- libs: local copy first, CDN fallback ---------- */
+const CDN='https://cdn.jsdelivr.net/npm/';
+function chain(mk,list){return new Promise((ok,no)=>{let i=0;(function n(){if(i>=list.length)return no();const e=mk(list[i++]);e.onload=ok;e.onerror=()=>{e.remove();n()};document.head.appendChild(e)})()})}
+const js=l=>chain(u=>Object.assign(document.createElement('script'),{src:u}),l);
+const css=l=>chain(u=>Object.assign(document.createElement('link'),{rel:'stylesheet',href:u}),l);
+const libs=Promise.allSettled([
+  js(['/lib/marked.min.js',CDN+'marked@12.0.2/marked.min.js']),
+  js(['/lib/katex/katex.min.js',CDN+'katex@0.16.11/dist/katex.min.js']),
+  css(['/lib/katex/katex.min.css',CDN+'katex@0.16.11/dist/katex.min.css'])]);
+
+async function renderMD(src){
+  await libs;
+  if(!window.marked)return '<div class="plain">'+esc(src)+'</div>';
+  const store=[];
+  const keep=(t,d)=>{store.push([t,d]);return '@@M'+(store.length-1)+'@@'};
+  src=src.replace(/\$\$([\s\S]+?)\$\$/g,(_,t)=>keep(t,1))
+         .replace(/\\\[([\s\S]+?)\\\]/g,(_,t)=>keep(t,1))
+         .replace(/\\\(([\s\S]+?)\\\)/g,(_,t)=>keep(t,0))
+         .replace(/(?<![\\$])\$([^\n$]+?)\$/g,(_,t)=>keep(t,0));
+  let h=marked.parse(src,{gfm:true,breaks:true});
+  return h.replace(/@@M(\d+)@@/g,(_,i)=>{const [t,d]=store[i];
+    try{return window.katex?katex.renderToString(t,{displayMode:!!d,throwOnError:false}):esc(t)}catch(e){return esc(t)}});
+}
+
+/* ---------- api + lookups ---------- */
+async function api(m,u,b){
+  const r=await fetch(u,{method:m,headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined});
+  if(!r.ok)throw new Error(r.status);return r.json();
+}
+const findS=id=>DB.subjects.find(s=>s.id===id);
+function findC(id){for(const s of DB.subjects){const c=s.chapters.find(c=>c.id===id);if(c)return{s,c}}return{}}
+function findN(id){for(const s of DB.subjects)for(const c of s.chapters){const n=c.notes.find(n=>n.id===id);if(n)return{s,c,n}}return{}}
+const go=h=>location.hash===h?route():(location.hash=h);
+const plain=m=>m.replace(/!\[[^\]]*\]\([^)]*\)/g,'🖼').replace(/[#*>`$_\\\-\[\]]/g,'').replace(/\s+/g,' ').trim();
+const when=t=>new Date(t*1000).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+
+function head(title,back,actions=''){
+  $('#hd').innerHTML=(back?`<a class="ib" href="${back}">‹</a>`:'')+`<h1>${esc(title)}</h1>${actions}<button class="ib" onclick="theme()">◐</button>`;
+}
+function fab(label,fn){const b=$('#fab');if(!label){b.hidden=true;return}b.hidden=false;b.textContent=label;b.onclick=fn}
+const empty=t=>`<div class="empty">${t}</div>`;
+function theme(){const d=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=d;localStorage.setItem('theme',d)}
+document.documentElement.dataset.theme=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+
+/* ---------- views ---------- */
+function viewHome(){
+  head('IMU-CET Notes',null,'<a class="ib" href="/api/export" download title="Backup">⬇</a>');
+  const cards=DB.subjects.map(s=>{const nn=s.chapters.reduce((a,c)=>a+c.notes.length,0);
+    return `<a class="card" style="--h:${hue(s.name)}" href="#/s/${s.id}"><b>${esc(s.name)}</b><small>${s.chapters.length} chapters · ${nn} notes</small></a>`}).join('');
+  $('#app').innerHTML=`<input id="q" class="search" placeholder="Saare notes me search karo" oninput="search(this.value)"><div id="res"></div><div id="list">${cards||empty('Abhi koi subject nahi hai.<br>+ Subject dabake pehla subject add karo.')}</div>`;
+  fab('+ Subject',addSubject);
+}
+function search(q){
+  q=q.trim().toLowerCase();$('#list').hidden=!!q;
+  if(!q){$('#res').innerHTML='';return}
+  const out=[];
+  for(const s of DB.subjects)for(const c of s.chapters)for(const n of c.notes){
+    const t=(n.title+'\n'+n.content),i=t.toLowerCase().indexOf(q);if(i<0)continue;
+    const sn=esc(plain(t.slice(Math.max(0,i-40),i+90))).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),m=>`<mark>${m}</mark>`);
+    out.push(`<a class="card" style="--h:${hue(s.name)}" href="#/n/${n.id}"><b>${esc(n.title)}</b><small>${esc(s.name)} › ${esc(c.name)}</small><br><small>${sn}</small></a>`)}
+  $('#res').innerHTML=out.join('')||empty('Kuch nahi mila.');
+}
+function viewSubject(id){
+  const s=findS(id);if(!s)return go('#/');
+  head(s.name,'#/',`<button class="ib" onclick="renameItem('s','${id}')">✏️</button><button class="ib" onclick="delItem('s','${id}')">🗑</button>`);
+  $('#app').innerHTML=s.chapters.map(c=>`<a class="card" style="--h:${hue(s.name)}" href="#/c/${c.id}"><b>${esc(c.name)}</b><small>${c.notes.length} notes</small></a>`).join('')||empty('Is subject me abhi koi chapter nahi.<br>+ Chapter dabake add karo.');
+  fab('+ Chapter',()=>addChapter(id));
+}
+function viewChapter(id){
+  const{s,c}=findC(id);if(!c)return go('#/');
+  head(c.name,'#/s/'+s.id,`<button class="ib" onclick="renameItem('c','${id}')">✏️</button><button class="ib" onclick="delItem('c','${id}')">🗑</button>`);
+  $('#app').innerHTML=`<div class="bc">${esc(s.name)}</div>`+(c.notes.map(n=>`<a class="card" style="--h:${hue(s.name)}" href="#/n/${n.id}"><b>${esc(n.title)}</b><small>${esc(plain(n.content).slice(0,80))||'Khali note'} · ${when(n.updated)}</small></a>`).join('')||empty('Is chapter me abhi koi note nahi.<br>+ Note dabake likhna shuru karo.'));
+  fab('+ Note',()=>addNote(id));
+}
+function viewNote(id){
+  const f=findN(id);if(!f.n)return go('#/');
+  cur=f;editing=startEdit;startEdit=false;
+  head(f.n.title,'#/c/'+f.c.id,`<button class="ib" id="eb" onclick="toggleEdit()"></button><button class="ib" onclick="delItem('n','${id}')">🗑</button>`);
+  fab(null);renderNote();
+}
+async function renderNote(){
+  const{s,c,n}=cur;$('#eb').textContent=editing?'✓':'✏️';
+  if(!editing){
+    $('#app').innerHTML=`<div class="bc">${esc(s.name)} › ${esc(c.name)}</div><h2 class="nt">${esc(n.title)}</h2><div class="md" id="md"></div>`;
+    $('#md').innerHTML=n.content.trim()?await renderMD(n.content):empty('Note khali hai. ✏️ dabake likhna shuru karo.');return;
+  }
+  $('#app').innerHTML=`<div class="bc">${esc(s.name)} › ${esc(c.name)}</div>
+  <input class="tin" id="ti" value="${esc(n.title)}" placeholder="Note ka title">
+  <div class="tb">
+   <button onclick="pre('## ')">H</button><button onclick="wrap('**','**','bold')"><b>B</b></button><button onclick="wrap('*','*','italic')"><i>I</i></button>
+   <button onclick="pre('- ')">•</button><button onclick="pre('- [ ] ')">☑</button>
+   <button onclick="wrap('$','$','x^2')">ƒ</button><button onclick="wrap('\n$$\n','\n$$\n','\\frac{a}{b}')">∑</button>
+   <button onclick="ins('\n| A | B |\n|---|---|\n| 1 | 2 |\n')">▦</button><button onclick="wrap('\`','\`','code')">&lt;/&gt;</button>
+   <button onclick="$('#fi').click()">📷</button><button id="pb" onclick="togglePrev()">👁</button>
+  </div>
+  <input type="file" id="fi" accept="image/*" multiple hidden>
+  <textarea id="ta" placeholder="Markdown me likho. Formula: $v=u+at$"></textarea>
+  <div id="pv" class="md" hidden></div><div id="stat"></div>`;
+  const ta=$('#ta');ta.value=n.content;
+  ta.oninput=()=>{n.content=ta.value;queueSave()};
+  $('#ti').oninput=e=>{n.title=e.target.value;queueSave()};
+  ta.onpaste=async e=>{const fs=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();for(const f of fs)await upImg(f)}};
+  $('#fi').onchange=async e=>{for(const f of e.target.files)await upImg(f);e.target.value=''};
+  ta.focus();
+}
+function toggleEdit(){doSave();editing=!editing;renderNote()}
+async function togglePrev(){
+  const ta=$('#ta'),pv=$('#pv');
+  if(pv.hidden){pv.innerHTML=await renderMD(ta.value);pv.hidden=true===false;pv.hidden=false;ta.hidden=true}
+  else{pv.hidden=true;ta.hidden=false}
+}
+
+/* ---------- editor helpers ---------- */
+function fire(){$('#ta').dispatchEvent(new Event('input'))}
+function ins(t){const ta=$('#ta');ta.setRangeText(t,ta.selectionStart,ta.selectionEnd,'end');ta.focus();fire()}
+function wrap(a,b,ph){const ta=$('#ta'),s=ta.selectionStart,e=ta.selectionEnd;ta.setRangeText(a+(ta.value.slice(s,e)||ph)+b,s,e,'end');ta.focus();fire()}
+function pre(p){const ta=$('#ta'),st=ta.value.lastIndexOf('\n',ta.selectionStart-1)+1;ta.setRangeText(p,st,st,'end');ta.focus();fire()}
+async function shrink(file){
+  if(file.type==='image/gif')return file;
+  try{
+    const b=await createImageBitmap(file),k=Math.min(1,1600/Math.max(b.width,b.height));
+    const c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));
+    return blob&&blob.size<file.size?new File([blob],'img.jpg',{type:'image/jpeg'}):file;
+  }catch(e){return file}
+}
+async function upImg(file){
+  const st=$('#stat');if(st)st.textContent='Image upload ho rahi hai…';
+  try{
+    const fd=new FormData();fd.append('file',await shrink(file));
+    const r=await fetch('/api/upload',{method:'POST',body:fd});if(!r.ok)throw 0;
+    ins('\n![]('+(await r.json()).url+')\n');
+  }catch(e){if(st)st.textContent='Image upload fail hui. Dobara try karo.'}
+}
+
+/* ---------- autosave ---------- */
+function queueSave(){pending=cur.n.id;const s=$('#stat');if(s)s.textContent='Saving…';clearTimeout(timer);timer=setTimeout(doSave,700)}
+async function doSave(){
+  clearTimeout(timer);if(!pending)return;
+  const id=pending;pending=null;const f=findN(id);if(!f.n)return;
+  try{const r=await api('PATCH','/api/notes/'+id,{title:f.n.title,content:f.n.content});f.n.updated=r.updated;const s=$('#stat');if(s)s.textContent='✓ Saved'}
+  catch(e){pending=id;const s=$('#stat');if(s)s.textContent='Save nahi hua. Server chal raha hai?'}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)doSave()});
+addEventListener('pagehide',doSave);
+
+/* ---------- actions ---------- */
+async function addSubject(){const n=prompt('Subject ka naam?');if(!n||!n.trim())return;const s=await api('POST','/api/subjects',{name:n});DB.subjects.push(s);go('#/s/'+s.id)}
+async function addChapter(sid){const n=prompt('Chapter / topic ka naam?');if(!n||!n.trim())return;const c=await api('POST',`/api/subjects/${sid}/chapters`,{name:n});findS(sid).chapters.push(c);go('#/c/'+c.id)}
+async function addNote(cid){const t=prompt('Note ka title?');if(t===null)return;const n=await api('POST',`/api/chapters/${cid}/notes`,{title:t});findC(cid).c.notes.push(n);startEdit=true;go('#/n/'+n.id)}
+async function renameItem(k,id){
+  const o=k==='s'?findS(id):findC(id).c,n=prompt('Naya naam:',o.name);if(!n||!n.trim())return;
+  await api('PATCH',`/api/${k==='s'?'subjects':'chapters'}/${id}`,{name:n});o.name=n.trim();route();
+}
+async function delItem(k,id){
+  const msg={s:'Poora subject (saare chapters + notes) delete karna hai?',c:'Poora chapter (saare notes) delete karna hai?',n:'Ye note delete karna hai?'}[k];
+  if(!confirm(msg))return;
+  if(k==='s'){await api('DELETE','/api/subjects/'+id);DB.subjects=DB.subjects.filter(s=>s.id!==id);go('#/')}
+  if(k==='c'){const{s,c}=findC(id);await api('DELETE','/api/chapters/'+id);s.chapters=s.chapters.filter(x=>x.id!==id);go('#/s/'+s.id)}
+  if(k==='n'){const{c,n}=findN(id);pending=null;await api('DELETE','/api/notes/'+id);c.notes=c.notes.filter(x=>x.id!==id);go('#/c/'+c.id)}
+}
+
+/* lightbox */
+document.addEventListener('click',e=>{
+  if(e.target.matches('.md img')){$('#lb img').src=e.target.src;$('#lb').style.display='block'}
+  else if(e.target.closest('#lb'))$('#lb').style.display='none';
+});
+
+/* ---------- router ---------- */
+function route(){
+  doSave();
+  const[,k,id]=(location.hash.slice(1)||'/').split('/');
+  if(k==='s')viewSubject(id);else if(k==='c')viewChapter(id);else if(k==='n')viewNote(id);else viewHome();
+  scrollTo(0,0);
+}
+addEventListener('hashchange',route);
+api('GET','/api/data').then(d=>{DB=d;route()}).catch(()=>{$('#app').innerHTML=empty('Server se connect nahi hua.<br>Termux me <b>python n.py</b> chalao.')});
+</script>
+</body>
+</html>
