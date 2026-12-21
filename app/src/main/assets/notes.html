@@ -7,7 +7,7 @@
 <title>IMU-CET Notes</title>
 <style>
 :root{--bg:#e9eef0;--sf:#fff;--ink:#13222f;--mut:#5d6d7a;--ln:#cfd9de;--ac:#1d5fa8;--ac2:#d9a21b;--cd:#f4f7f8;--hh:40px}
-[data-theme=dark]{--bg:#0d1b27;--sf:#142634;--ink:#e3ebf0;--mut:#8fa3b2;--ln:#253d4f;--ac:#6fb0ff;--ac2:#e8b73a;--cd:#18303f}
+[data-theme=dark]{--bg:#000000;--sf:#142634;--ink:#e3ebf0;--mut:#8fa3b2;--ln:#253d4f;--ac:#6fb0ff;--ac2:#e8b73a;--cd:#18303f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:4px;height:var(--hh);padding:0 8px;background:var(--sf);border-bottom:2px solid var(--ac)}
@@ -18,9 +18,9 @@ main{max-width:760px;margin:0 auto;padding:12px 12px 96px}
 .search{width:100%;padding:11px 14px;font-size:1rem;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);margin-bottom:12px}
 .card{display:flex;align-items:stretch;background:var(--sf);border:1px solid var(--ln);border-left:6px solid hsl(var(--h,210) 55% 45%);border-radius:10px;margin-bottom:9px;overflow:hidden}
 .card:active{background:var(--cd)}
-.card.plain{display:block;padding:12px 14px}
-.card.plain b{display:block;font-size:1.05rem}
-.card.plain small{display:block;color:var(--mut)}
+.card.plain{display:block;padding:12px 14px;text-decoration:none;color:var(--ink)}
+.card.plain b{display:block;font-size:1.05rem;text-decoration:none;color:var(--ink)}
+.card.plain small{display:block;color:var(--mut);text-decoration:none}
 .card .drag{flex:none;width:34px;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:1.15rem;touch-action:none;user-select:none;cursor:grab;background:transparent}
 .card .drag:active{cursor:grabbing}
 .card.dragging{opacity:.9;box-shadow:0 4px 16px rgba(0,0,0,.25);position:relative;z-index:10}
@@ -293,8 +293,8 @@ function textOf(node){
 }
 function applyHl(root, hls){
   if(!hls||!hls.length)return;
-  for(const h of hls){
-    if(!h.text)continue;
+  hls.forEach((h, hidx)=>{
+    if(!h.text)return;
     const walker=document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes=[];let n;
     while(n=walker.nextNode())nodes.push(n);
@@ -306,7 +306,7 @@ function applyHl(root, hls){
       if(count===(h.occ||0)){idx=m.index;break}
       count++;
     }
-    if(idx<0)continue;
+    if(idx<0)return;
     let pos=0;
     for(const t of nodes){
       const tstart=pos, tend=pos+t.nodeValue.length;
@@ -320,6 +320,8 @@ function applyHl(root, hls){
         if(before)parent.insertBefore(document.createTextNode(before), t);
         const mark=document.createElement('mark');
         mark.style.background=h.color;
+        mark.dataset.hidx=hidx;
+        mark.title='Highlight hatane ke liye click karo';
         mark.textContent=mid;
         parent.insertBefore(mark, t);
         if(after)parent.insertBefore(document.createTextNode(after), t);
@@ -327,7 +329,13 @@ function applyHl(root, hls){
       }
       pos=tend;
     }
-  }
+  });
+}
+async function removeHl(hidx){
+  const n=cur.n; if(!n.highlights)return;
+  n.highlights.splice(hidx,1);
+  try{await api('PATCH','/api/notes/'+n.id,{highlights:n.highlights})}catch(e){console.error(e)}
+  await renderNote();
 }
 async function highlightSel(){
   const sel=getSelection();
@@ -377,10 +385,13 @@ async function delItem(k,id){
   if(k==='n'){const{c,n}=findN(id);pending=null;await api('DELETE','/api/notes/'+id);c.notes=c.notes.filter(x=>x.id!==id);go('#/c/'+c.id)}
 }
 
-/* lightbox */
+/* lightbox + highlight removal */
 document.addEventListener('click',e=>{
   if(e.target.matches('.md img')){$('#lb img').src=e.target.src;$('#lb').style.display='block'}
   else if(e.target.closest('#lb'))$('#lb').style.display='none';
+  else if(e.target.matches('mark[data-hidx]') && !editing){
+    if(confirm('Ye highlight hatana hai?')) removeHl(+e.target.dataset.hidx);
+  }
 });
 
 /* ---------- router ---------- */
