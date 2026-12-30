@@ -125,7 +125,7 @@ const libs=Promise.allSettled([
   js(['/lib/katex/katex.min.js',CDN+'katex@0.16.11/dist/katex.min.js']),
   css(['/lib/katex/katex.min.css',CDN+'katex@0.16.11/dist/katex.min.css'])]);
 
-async function renderMD(src){
+async function renderMD(src,keyPrefix=''){
   await libs;
   if(!window.marked)return '<div class="plain">'+esc(src)+'</div>';
   const store=[],live=[];
@@ -138,21 +138,63 @@ async function renderMD(src){
   src=src.replace(/\\begin\{(align\*?|aligned|gather\*?|equation\*?|cases|[pbvBV]?matrix)\}[\s\S]+?\\end\{\1\}/g,m=>keep(m,1));
   let h=marked.parse(src,{gfm:true,breaks:true});
   h=h.replace(/<table>/g,'<div class="tw"><table>').replace(/<\/table>/g,'</table></div>');
-  h=h.replace(/<input [^>]*type="checkbox"[^>]*>/g,x=>x.replace(' disabled=""',''));
+  h=h.replace(/<input [^>]*disabled=""[^>]*type="checkbox"[^>]*>/g,x=>x.replace(' disabled=""',' class="md-task"'));
   h=h.replace(/@@M(\d+)@@/g,(_,i)=>{const [t,d]=store[i];
     try{return window.katex?katex.renderToString(t,{displayMode:!!d,throwOnError:false}):esc(t)}catch(e){return esc(t)}});
-  return h.replace(/(?:<p>)?@@L(\d+)@@(?:<\/p>)?/g,(_,i)=>liveBox(live[i]));
+  const nid=cur?.n?.id||'note';
+  return h.replace(/(?:<p>)?@@L(\d+)@@(?:<\/p>)?/g,(_,i)=>liveBox(live[i],nid+':'+keyPrefix+i));
 }
 // HTML+CSS+JS alag sandbox me: app ke data ya style ko chhu nahi sakta
-function liveBox(code){
-  const ink=getComputedStyle(document.body).color;
-  const page='<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font:16px/1.5 system-ui;color:'+ink+'}img,svg,canvas{max-width:100%}</style><body>'+code
-    +'<script>new ResizeObserver(()=>parent.postMessage({h:document.documentElement.getBoundingClientRect().height},"*")).observe(document.documentElement)<\/script>';
-  return `<iframe class="live" sandbox="allow-scripts" srcdoc="${esc(page)}"></iframe><small class="lh">✏️ Code edit karne ke liye yahan tap karo</small>`;
+function liveTheme(){
+  const cs=getComputedStyle(document.documentElement),vars={};
+  ['--bg','--sf','--ink','--mut','--ln','--ac','--ac2','--cd'].forEach(k=>vars[k]=cs.getPropertyValue(k).trim());
+  return {theme:document.documentElement.dataset.theme||'light',vars};
+}
+function renderLiveMath(code){
+  if(!window.katex)return code;
+  const keep=[];
+  code=code.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,m=>'@@S'+(keep.push(m)-1)+'@@');
+  const km=(t,d)=>{try{return katex.renderToString(t,{displayMode:!!d,throwOnError:false})}catch(e){return esc(t)}};
+  code=code.replace(/\$\$([\s\S]+?)\$\$/g,(_,t)=>km(t,1))
+           .replace(/\\\[([\s\S]+?)\\\]/g,(_,t)=>km(t,1))
+           .replace(/\\\(([\s\S]+?)\\\)/g,(_,t)=>km(t,0))
+           .replace(/(?<![\\$])\$([^\n$]+?)\$/g,(_,t)=>km(t,0));
+  return code.replace(/@@S(\d+)@@/g,(_,i)=>keep[i]);
+}
+function liveBox(code,key){
+  const t=liveTheme(),cssVars=Object.entries(t.vars).map(([k,v])=>k+':'+v).join(';');
+  const orig=location.origin;
+  const katexHead='<link rel="stylesheet" href="'+orig+'/lib/katex/katex.min.css" onerror="this.onerror=null;this.href=\''+CDN+'katex@0.16.11/dist/katex.min.css\'">'
+    +'<script src="'+orig+'/lib/katex/katex.min.js" onerror="var s=document.createElement(\'script\');s.src=\''+CDN+'katex@0.16.11/dist/katex.min.js\';document.head.appendChild(s)"><\/script>';
+  const rendered=renderLiveMath(code);
+  const bridge='<script>(function(){'
+    +'var cb=[],p=null;window.noteState={'
+    +'save:function(v){parent.postMessage({type:"live-save",val:v},"*")},'
+    +'load:function(fn){if(typeof fn==="function")cb.push(fn);parent.postMessage({type:"live-load"},"*")},'
+    +'get:function(){return new Promise(function(r){window.noteState.load(r)})}'
+    +'};'
+    +'addEventListener("message",function(e){var d=e.data;if(!d)return;'
+    +'if(d.type==="live-data"){var q=cb.slice();cb=[];q.forEach(function(fn){try{fn(d.val)}catch(_){}})}'
+    +'else if(d.type==="live-theme"){document.documentElement.dataset.theme=d.theme;'
+    +'if(d.vars)Object.keys(d.vars).forEach(function(k){document.documentElement.style.setProperty(k,d.vars[k])});}'
+    +'});'
+    +'new ResizeObserver(function(){parent.postMessage({h:document.documentElement.getBoundingClientRect().height},"*")}).observe(document.documentElement);'
+    +'})();<\/script>';
+  const page='<!doctype html><html data-theme="'+t.theme+'" style="'+cssVars+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+katexHead+'<style>body{margin:0;font:16px/1.5 system-ui;background:transparent;color:var(--ink)}img,svg,canvas{max-width:100%}.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}</style>'+bridge+'</head><body>'+rendered+'</body></html>';
+  return `<iframe class="live" data-live-key="${esc(key)}" sandbox="allow-scripts" srcdoc="${esc(page)}"></iframe><small class="lh">✏️ Code edit karne ke liye yahan tap karo</small>`;
 }
 addEventListener('message',e=>{
   const f=[...document.querySelectorAll('iframe.live')].find(f=>f.contentWindow===e.source);
-  if(f&&e.data&&e.data.h>0)f.style.height=Math.min(Math.ceil(e.data.h),3000)+'px';
+  if(!f||!e.data)return;
+  if(e.data.h>0)f.style.height=Math.min(Math.ceil(e.data.h),12000)+'px';
+  const k=f.dataset.liveKey;
+  if(!k)return;
+  if(e.data.type==='live-save'){
+    try{localStorage.setItem('live:'+k,JSON.stringify(e.data.val))}catch(_){}
+  }else if(e.data.type==='live-load'){
+    let val=null;try{const raw=localStorage.getItem('live:'+k);if(raw!==null)val=JSON.parse(raw)}catch(_){}
+    f.contentWindow.postMessage({type:'live-data',val},'*');
+  }
 });
 
 /* ---------- api + lookups ---------- */
@@ -172,7 +214,7 @@ function head(title,back,actions=''){
 }
 function fab(label,fn){const b=$('#fab');if(!label){b.hidden=true;return}b.hidden=false;b.textContent=label;b.onclick=fn}
 const empty=t=>`<div class="empty">${t}</div>`;
-function theme(){const d=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=d;localStorage.setItem('theme',d)}
+function theme(){const d=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=d;localStorage.setItem('theme',d);const t=liveTheme();document.querySelectorAll('iframe.live').forEach(f=>f.contentWindow?.postMessage({type:'live-theme',theme:t.theme,vars:t.vars},'*'))}
 document.documentElement.dataset.theme=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
 
 /* ---------- heading color ---------- */
@@ -456,7 +498,7 @@ function split(src){
 function sync(){const ta=$('#ta');ta.value=blocks.join('\n\n');ta.dispatchEvent(new Event('input'))}
 async function drawPv(){
   const pv=$('#pv');
-  const html=await Promise.all(blocks.map((b,i)=>i===open_?'':renderMD(b)));
+  const html=await Promise.all(blocks.map((b,i)=>i===open_?'':renderMD(b,'b'+i+':')));
   pv.innerHTML=html.map((h,i)=>i===open_
     ?`<textarea id="bx"></textarea><div class="bk"><button data-a="ok">✓</button><button data-a="up">↑</button><button data-a="down">↓</button><button data-a="img">📷</button><button data-a="del">🗑</button></div>`
     :`<div class="blk" data-i="${i}">${h}</div>`).join('')+'<button data-a="new">+ Yahan likho</button>';
@@ -469,8 +511,7 @@ async function drawPv(){
   fitMath(pv);
 }
 function pvClick(e){
-  if(e.target.matches('input'))return;
-  if(e.target.closest('summary'))return;
+  if(e.target.closest('input,button,a,select,label,summary')&&!e.target.closest('[data-a]'))return;
   const a=e.target.closest('[data-a]')?.dataset.a,b=e.target.closest('.blk');
   if(a==='img'){$('#fi').click();return}
   const t=b?blocks[+b.dataset.i]:null;
@@ -495,9 +536,9 @@ function toggleTask(src,k){
   }).join('\n');
 }
 document.addEventListener('change',e=>{
-  const t=e.target;if(!t.matches('.md input[type=checkbox]'))return;
+  const t=e.target;if(!t.matches('.md input.md-task'))return;
   const blk=t.closest('.blk'),root=blk||t.closest('.md');
-  const k=[...root.querySelectorAll('input[type=checkbox]')].indexOf(t);
+  const k=[...root.querySelectorAll('input.md-task')].indexOf(t);
   if(blk){const i=+blk.dataset.i;blocks[i]=toggleTask(blocks[i],k);sync()}
   else{cur.n.content=toggleTask(cur.n.content,k);pending=cur.n.id;doSave()}
 });
