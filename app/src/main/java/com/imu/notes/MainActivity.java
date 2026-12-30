@@ -29,6 +29,9 @@ public class MainActivity extends Activity {
         setContentView(web);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setSupportZoom(true);
+        web.getSettings().setBuiltInZoomControls(true);   // pinch zoom
+        web.getSettings().setDisplayZoomControls(false);  // +/- buttons nahi
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public void wake() { runOnUiThread(() -> start()); }
         }, "App");
