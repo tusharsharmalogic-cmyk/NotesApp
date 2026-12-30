@@ -94,6 +94,10 @@ mark{background:var(--ac2);color:#000;border-radius:3px;padding:0 2px}
 #pv textarea{width:100%;padding:10px;border:2px solid var(--ac);border-radius:8px;background:var(--sf);color:var(--ink);font:15px/1.55 ui-monospace,monospace}
 #pv .bk{display:flex;gap:6px;margin:4px 0 12px}
 #pv button{min-width:44px;height:40px;border:1px solid var(--ln);border-radius:8px;background:var(--sf);color:var(--ink)}
+.md input[type=checkbox]{width:20px;height:20px;margin:0 8px 0 0;vertical-align:-4px;accent-color:var(--ac)}
+.md iframe.live{display:block;width:100%;height:80px;border:0;margin:1em 0}
+.lh{display:none;color:var(--mut)}
+#pv .lh{display:block}
 </style>
 </head>
 <body>
@@ -124,7 +128,8 @@ const libs=Promise.allSettled([
 async function renderMD(src){
   await libs;
   if(!window.marked)return '<div class="plain">'+esc(src)+'</div>';
-  const store=[];
+  const store=[],live=[];
+  src=src.replace(/^```live[^\n]*\n([\s\S]*?)^```[ \t]*$/gm,(_,code)=>'\n@@L'+(live.push(code)-1)+'@@\n');
   const keep=(t,d)=>{store.push([t,d]);return '@@M'+(store.length-1)+'@@'};
   src=src.replace(/\$\$([\s\S]+?)\$\$/g,(_,t)=>keep(t,1))
          .replace(/\\\[([\s\S]+?)\\\]/g,(_,t)=>keep(t,1))
@@ -133,9 +138,22 @@ async function renderMD(src){
   src=src.replace(/\\begin\{(align\*?|aligned|gather\*?|equation\*?|cases|[pbvBV]?matrix)\}[\s\S]+?\\end\{\1\}/g,m=>keep(m,1));
   let h=marked.parse(src,{gfm:true,breaks:true});
   h=h.replace(/<table>/g,'<div class="tw"><table>').replace(/<\/table>/g,'</table></div>');
-  return h.replace(/@@M(\d+)@@/g,(_,i)=>{const [t,d]=store[i];
+  h=h.replace(/<input [^>]*type="checkbox"[^>]*>/g,x=>x.replace(' disabled=""',''));
+  h=h.replace(/@@M(\d+)@@/g,(_,i)=>{const [t,d]=store[i];
     try{return window.katex?katex.renderToString(t,{displayMode:!!d,throwOnError:false}):esc(t)}catch(e){return esc(t)}});
+  return h.replace(/(?:<p>)?@@L(\d+)@@(?:<\/p>)?/g,(_,i)=>liveBox(live[i]));
 }
+// HTML+CSS+JS alag sandbox me: app ke data ya style ko chhu nahi sakta
+function liveBox(code){
+  const ink=getComputedStyle(document.body).color;
+  const page='<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font:16px/1.5 system-ui;color:'+ink+'}img,svg,canvas{max-width:100%}</style><body>'+code
+    +'<script>new ResizeObserver(()=>parent.postMessage({h:document.documentElement.getBoundingClientRect().height},"*")).observe(document.documentElement)<\/script>';
+  return `<iframe class="live" sandbox="allow-scripts" srcdoc="${esc(page)}"></iframe><small class="lh">✏️ Code edit karne ke liye yahan tap karo</small>`;
+}
+addEventListener('message',e=>{
+  const f=[...document.querySelectorAll('iframe.live')].find(f=>f.contentWindow===e.source);
+  if(f&&e.data&&e.data.h>0)f.style.height=Math.min(Math.ceil(e.data.h),3000)+'px';
+});
 
 /* ---------- api + lookups ---------- */
 async function api(m,u,b){
@@ -451,6 +469,7 @@ async function drawPv(){
   fitMath(pv);
 }
 function pvClick(e){
+  if(e.target.matches('input'))return;
   if(e.target.closest('summary'))return;
   const a=e.target.closest('[data-a]')?.dataset.a,b=e.target.closest('.blk');
   if(a==='img'){$('#fi').click();return}
@@ -466,6 +485,22 @@ function pvClick(e){
   }else return;
   sync();drawPv().then(()=>{if(open_>=0&&(a==='new'||!a))$('#bx').focus()});
 }
+// k-wan checklist item tick/untick (code block ke andar wale nahi ginta)
+function toggleTask(src,k){
+  let code=false,i=0;
+  return src.split('\n').map(l=>{
+    if(/^\s*```/.test(l)){code=!code;return l}
+    if(code)return l;
+    return l.replace(/^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])(?=\s)/,(m,a,v,b)=>i++===k?a+(v===' '?'x':' ')+b:m);
+  }).join('\n');
+}
+document.addEventListener('change',e=>{
+  const t=e.target;if(!t.matches('.md input[type=checkbox]'))return;
+  const blk=t.closest('.blk'),root=blk||t.closest('.md');
+  const k=[...root.querySelectorAll('input[type=checkbox]')].indexOf(t);
+  if(blk){const i=+blk.dataset.i;blocks[i]=toggleTask(blocks[i],k);sync()}
+  else{cur.n.content=toggleTask(cur.n.content,k);pending=cur.n.id;doSave()}
+});
 const box=()=>$('#bx')||$('#ta');
 async function togglePrev(){
   const ta=$('#ta'),pv=$('#pv');
