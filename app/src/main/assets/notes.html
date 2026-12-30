@@ -89,6 +89,11 @@ mark{background:var(--ac2);color:#000;border-radius:3px;padding:0 2px}
 #dp .bar button.on{border:2px solid var(--ac);background:var(--cd)}
 #dc{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:4px}
 #cv{max-width:100%;max-height:100%;background:#fff;touch-action:none;border:1px solid var(--ln)}
+#pv .blk{min-height:1.5em;border-radius:6px}
+#pv .blk>:first-child{margin-top:.4em}
+#pv textarea{width:100%;padding:10px;border:2px solid var(--ac);border-radius:8px;background:var(--sf);color:var(--ink);font:15px/1.55 ui-monospace,monospace}
+#pv .bk{display:flex;gap:6px;margin:4px 0 12px}
+#pv button{min-width:44px;height:40px;border:1px solid var(--ln);border-radius:8px;background:var(--sf);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -269,7 +274,7 @@ function cardHTML(id, title, sub, href, hueVal){
 
 /* ---------- views ---------- */
 function viewHome(){
-  head('IMU-CET Notes',null,'<a class="ib" href="/api/export" download title="Backup">⬇</a>');
+  head('IMU-CET Notes',null,'<a class="ib" href="/api/export" download title="Backup">⬇</a><button class="ib" onclick="pickBackup()" title="Restore">⬆</button><a class="ib" href="#/t" title="Trash">♻️</a>');
   const cards=DB.subjects.map(s=>{const nn=s.chapters.reduce((a,c)=>a+c.notes.length,0);
     return `<a class="card plain" style="--h:${hue(s.name)}" href="#/s/${s.id}"><b>${esc(s.name)}</b><small>${s.chapters.length} chapters · ${nn} notes</small></a>`}).join('');
   $('#app').innerHTML=`<input id="q" class="search" placeholder="Saare notes me search karo" oninput="search(this.value)"><div id="res"></div><div id="list">${cards||empty('Abhi koi subject nahi hai.<br>+ Subject dabake pehla subject add karo.')}</div>`;
@@ -414,17 +419,65 @@ async function renderNote(){
   ta.focus();
 }
 function toggleEdit(){doSave();editing=!editing;renderNote()}
+let blocks=[],open_=-1;
+// khali line par todta hai, par code, $$ aur <details> ko ek saath rakhta hai
+function split(src){
+  const out=[];let cur=[],code=false,math=false,det=0;
+  for(const l of src.split('\n')){
+    if(/^\s*```/.test(l))code=!code;
+    if(!code){
+      if((l.split('$$').length-1)%2)math=!math;
+      det+=(l.match(/<details/g)||[]).length-(l.match(/<\/details>/g)||[]).length;
+    }
+    if(!l.trim()&&!code&&!math&&det<=0){if(cur.length)out.push(cur.join('\n'));cur=[]}
+    else cur.push(l);
+  }
+  if(cur.length)out.push(cur.join('\n'));
+  return out;
+}
+function sync(){const ta=$('#ta');ta.value=blocks.join('\n\n');ta.dispatchEvent(new Event('input'))}
+async function drawPv(){
+  const pv=$('#pv');
+  const html=await Promise.all(blocks.map((b,i)=>i===open_?'':renderMD(b)));
+  pv.innerHTML=html.map((h,i)=>i===open_
+    ?`<textarea id="bx"></textarea><div class="bk"><button data-a="ok">✓</button><button data-a="up">↑</button><button data-a="down">↓</button><button data-a="img">📷</button><button data-a="del">🗑</button></div>`
+    :`<div class="blk" data-i="${i}">${h}</div>`).join('')+'<button data-a="new">+ Yahan likho</button>';
+  const bx=$('#bx');
+  if(bx){
+    const grow=()=>{bx.style.height='auto';bx.style.height=bx.scrollHeight+4+'px'};
+    bx.value=blocks[open_];grow();
+    bx.oninput=()=>{blocks[open_]=bx.value;sync();grow()};
+  }
+  fitMath(pv);
+}
+function pvClick(e){
+  if(e.target.closest('summary'))return;
+  const a=e.target.closest('[data-a]')?.dataset.a,b=e.target.closest('.blk');
+  if(a==='img'){$('#fi').click();return}
+  const t=b?blocks[+b.dataset.i]:null;
+  if(a==='del'){if(!confirm('Ye hissa hatana hai?'))return;blocks.splice(open_,1);open_=-1}
+  else if(a==='up'||a==='down'){
+    const j=open_+(a==='up'?-1:1);
+    if(j<0||j>=blocks.length)return;
+    [blocks[open_],blocks[j]]=[blocks[j],blocks[open_]];open_=j;
+  }else if(a||b){
+    blocks=blocks.filter(x=>x.trim());
+    open_=a==='new'?blocks.push('')-1:a==='ok'?-1:blocks.indexOf(t);
+  }else return;
+  sync();drawPv().then(()=>{if(open_>=0&&(a==='new'||!a))$('#bx').focus()});
+}
+const box=()=>$('#bx')||$('#ta');
 async function togglePrev(){
   const ta=$('#ta'),pv=$('#pv');
-  if(pv.hidden){pv.innerHTML=await renderMD(ta.value);pv.hidden=false;ta.hidden=true;fitMath(pv)}
+  if(pv.hidden){blocks=split(ta.value);open_=-1;pv.onclick=pvClick;ta.hidden=true;pv.hidden=false;await drawPv()}
   else{pv.hidden=true;ta.hidden=false}
 }
 
 /* ---------- editor helpers ---------- */
-function fire(){$('#ta').dispatchEvent(new Event('input'))}
-function ins(t){const ta=$('#ta');ta.setRangeText(t,ta.selectionStart,ta.selectionEnd,'end');ta.focus();fire()}
-function wrap(a,b,ph){const ta=$('#ta'),s=ta.selectionStart,e=ta.selectionEnd;ta.setRangeText(a+(ta.value.slice(s,e)||ph)+b,s,e,'end');ta.focus();fire()}
-function pre(p){const ta=$('#ta'),st=ta.value.lastIndexOf('\n',ta.selectionStart-1)+1;ta.setRangeText(p,st,st,'end');ta.focus();fire()}
+function fire(){box().dispatchEvent(new Event('input'))}
+function ins(t){const ta=box();ta.setRangeText(t,ta.selectionStart,ta.selectionEnd,'end');ta.focus();fire()}
+function wrap(a,b,ph){const ta=box(),s=ta.selectionStart,e=ta.selectionEnd;ta.setRangeText(a+(ta.value.slice(s,e)||ph)+b,s,e,'end');ta.focus();fire()}
+function pre(p){const ta=box(),st=ta.value.lastIndexOf('\n',ta.selectionStart-1)+1;ta.setRangeText(p,st,st,'end');ta.focus();fire()}
 async function shrink(file){
   if(file.type==='image/gif')return file;
   try{
@@ -438,9 +491,11 @@ async function shrink(file){
 async function upImg(file){
   const st=$('#stat');if(st)st.textContent='Image upload ho rahi hai…';
   try{
-    const fd=new FormData();fd.append('file',await shrink(file));
-    const r=await fetch('/api/upload',{method:'POST',body:fd});if(!r.ok)throw 0;
-    ins('\n![]('+(await r.json()).url+')\n');if(st)st.textContent='✓ Image add ho gayi';return true;
+    const f=await shrink(file);
+    const r=await fetch('/api/upload',{method:'POST',headers:{'X-Name':encodeURIComponent(f.name)},body:f});if(!r.ok)throw 0;
+    const url=(await r.json()).url,pv=$('#pv');
+    if(!pv.hidden&&!$('#bx')){blocks.push('![]('+url+')');sync();await drawPv()}
+    else ins('\n![]('+url+')\n');if(st)st.textContent='✓ Image add ho gayi';return true;
   }catch(e){if(st)st.textContent='Image upload fail hui. Dobara try karo.'}
 }
 
@@ -536,7 +591,7 @@ async function renameItem(k,id){
   await api('PATCH',`/api/${k==='s'?'subjects':'chapters'}/${id}`,{name:n});o.name=n.trim();route();
 }
 async function delItem(k,id){
-  const msg={s:'Poora subject (saare chapters + notes) delete karna hai?',c:'Poora chapter (saare notes) delete karna hai?',n:'Ye note delete karna hai?'}[k];
+  const msg={s:'Poora subject trash me daalna hai?',c:'Poora chapter trash me daalna hai?',n:'Ye note trash me daalna hai?'}[k];
   if(!confirm(msg))return;
   if(k==='s'){await api('DELETE','/api/subjects/'+id);DB.subjects=DB.subjects.filter(s=>s.id!==id);go('#/')}
   if(k==='c'){const{s,c}=findC(id);await api('DELETE','/api/chapters/'+id);s.chapters=s.chapters.filter(x=>x.id!==id);go('#/s/'+s.id)}
@@ -545,22 +600,45 @@ async function delItem(k,id){
 
 /* lightbox + highlight removal */
 document.addEventListener('click',e=>{
-  if(e.target.matches('.md img')){$('#lb img').src=e.target.src;$('#lb').style.display='block'}
+  if(e.target.matches('.md img')&&!e.target.closest('#pv')){$('#lb img').src=e.target.src;$('#lb').style.display='block'}
   else if(e.target.closest('#lb'))$('#lb').style.display='none';
   else if(e.target.matches('mark[data-hidx]') && !editing){
     if(confirm('Ye highlight hatana hai?')) removeHl(+e.target.dataset.hidx);
   }
 });
 
+/* ---------- trash + restore ---------- */
+async function viewTrash(){
+  head('Trash','#/');fab(null);
+  DB=await api('GET','/api/data');
+  const kind={s:'Subject',c:'Chapter',n:'Note'};
+  $('#app').innerHTML=(DB.trash||[]).map(t=>`<div class="card plain"><b>${esc(t.item.name||t.item.title)}</b><small>${kind[t.type]}${t.sname?' · '+esc(t.sname):''}${t.cname?' › '+esc(t.cname):''} · ${when(t.at)}</small>
+    <div class="tb" style="position:static;background:none"><button onclick="untrash('${t.tid}')">↶ Wapas lao</button><button onclick="purge('${t.tid}')">Hamesha ke liye hatao</button></div></div>`).join('')||empty('Trash khali hai.');
+}
+async function untrash(t){await api('POST','/api/trash/'+t);viewTrash()}
+async function purge(t){if(confirm('Hamesha ke liye delete karna hai? Wapas nahi aayega.')){await api('DELETE','/api/trash/'+t);viewTrash()}}
+function pickBackup(){
+  const i=Object.assign(document.createElement('input'),{type:'file'});
+  i.onchange=async()=>{
+    const f=i.files[0];
+    if(!f||!confirm('Abhi ke saare notes backup wale notes se badal jaayenge. Restore karein?'))return;
+    try{
+      const r=await fetch('/api/import',{method:'POST',body:f});if(!r.ok)throw 0;
+      DB=await api('GET','/api/data');route();alert('Restore ho gaya.');
+    }catch(e){alert('Restore nahi hua. Sahi backup zip chuno.')}
+  };
+  window.picking=i;i.click();
+}
+
 /* ---------- router ---------- */
 function route(){
   doSave();closeSearch();closeDraw();
   const[,k,id]=(location.hash.slice(1)||'/').split('/');
-  if(k==='s')viewSubject(id);else if(k==='c')viewChapter(id);else if(k==='n')viewNote(id);else viewHome();
+  if(k==='t')viewTrash();else if(k==='s')viewSubject(id);else if(k==='c')viewChapter(id);else if(k==='n')viewNote(id);else viewHome();
   scrollTo(0,0);
 }
 addEventListener('hashchange',route);
-api('GET','/api/data').then(d=>{DB=d;route()}).catch(()=>{$('#app').innerHTML=empty('Server se connect nahi hua.<br>Termux me <b>python n.py</b> chalao.')});
+api('GET','/api/data').then(d=>{DB=d;route()}).catch(()=>{$('#app').innerHTML=empty('Server se connect nahi hua.<br>App band karke dobara kholo.')});
 </script>
 </body>
 </html>

@@ -1,27 +1,22 @@
 package com.imu.notes;
 
+import android.Manifest;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.*;
+import android.provider.Settings;
+import android.widget.Toast;
 import android.webkit.*;
 import java.io.*;
-import java.net.*;
 
 public class MainActivity extends Activity {
-    static final String URL_ = "http://127.0.0.1:5001/";
+    static final String URL_ = "http://127.0.0.1:5077/";
+    static Server server;
     WebView web;
     ValueCallback<Uri[]> picker;
-    boolean loaded, waiting;
-
-    // Server idle hokar band ho gaya ho to request se pehle use jagata hai
-    static final String HOOK = "(()=>{if(window.__h)return;__h=1;const f=window.fetch;"
-        + "const up=async()=>{App.wake();for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,500));"
-        + "try{if((await f('/ping')).ok)return}catch(e){}}};"
-        + "window.fetch=async(...a)=>{try{return await f(...a)}catch(e){await up();return f(...a)}};"
-        + "document.addEventListener('error',async e=>{const t=e.target;if(t.tagName==='IMG'&&!t.dataset.r){"
-        + "t.dataset.r=1;await up();t.src=t.src}},true)})()";
+    boolean loaded, asking;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -30,15 +25,9 @@ public class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setSupportZoom(true);
-        web.getSettings().setBuiltInZoomControls(true);   // pinch zoom
-        web.getSettings().setDisplayZoomControls(false);  // +/- buttons nahi
-        web.addJavascriptInterface(new Object() {
-            @JavascriptInterface public void wake() { runOnUiThread(() -> start()); }
-        }, "App");
+        web.getSettings().setBuiltInZoomControls(true);
+        web.getSettings().setDisplayZoomControls(false);
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView v, String u) {
-                if (u.startsWith(URL_)) v.evaluateJavascript(HOOK, null);
-            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 if ("127.0.0.1".equals(r.getUrl().getHost())) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) { }
@@ -60,61 +49,55 @@ public class MainActivity extends Activity {
             i.setType("application/zip").putExtra(Intent.EXTRA_TITLE, "notes-backup.zip");
             startActivityForResult(i, 2);
         });
-        if (checkSelfPermission(Termux.PERM) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Termux.PERM}, 1);
-        else connect();
+        if (Build.VERSION.SDK_INT < 30 && !allowed())
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
     }
 
-    @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) {
-        if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) connect();
-        else help("Permission nahi mili. Settings > Apps > Notes > Permissions > Additional > Run commands in Termux ko Allow karo.");
+    boolean allowed() {
+        if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
+        return checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (loaded) start();
+        if (loaded) return;
+        if (allowed()) open();
+        else if (Build.VERSION.SDK_INT >= 30 && !asking) {
+            asking = true;
+            new AlertDialog.Builder(this)
+                .setMessage("/sdcard/NOTES padhne ke liye \"All files access\" allow karo.")
+                .setCancelable(false)
+                .setPositiveButton("Settings kholo", (d, w) -> {
+                    asking = false;
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + getPackageName())));
+                }).show();
+        }
     }
 
-    boolean start() {
-        try { Termux.run(this); return true; }
-        catch (Exception e) { help("Termux start nahi hua: " + e.getMessage()); return false; }
+    @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) {
+        if (allowed()) open();
+        else Toast.makeText(this, "Storage permission ke bina notes nahi khulenge", Toast.LENGTH_LONG).show();
     }
 
-    void help(String msg) {
-        new AlertDialog.Builder(this).setMessage(msg)
-            .setPositiveButton("Retry", (d, w) -> connect())
-            .setNeutralButton("Termux kholo", (d, w) -> {
-                Intent i = getPackageManager().getLaunchIntentForPackage("com.termux");
-                if (i != null) startActivity(i);
-            }).show();
-    }
+    static String token;
 
-    void connect() {
-        if (waiting || !start()) return;
-        waiting = true;
-        web.loadData("<h3>Server chalu ho raha hai... (pehli baar kuch minute lag sakte hain)</h3>", "text/html", "utf-8");
-        String want = Termux.version(this);
-        new Thread(() -> {
-            boolean ok = false;
-            for (int n = 0; n < 300 && !ok && !isDestroyed(); n++) {
-                try {
-                    HttpURLConnection h = (HttpURLConnection) new URL(URL_ + "ping").openConnection();
-                    h.setConnectTimeout(1000);
-                    h.setReadTimeout(1000);
-                    try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream()))) {
-                        ok = want.equals(r.readLine());
-                    }
-                } catch (IOException ignored) { }
-                if (!ok) SystemClock.sleep(1000);
+    void open() {
+        try {
+            if (server == null) {
+                token = java.util.UUID.randomUUID().toString();
+                android.content.res.AssetManager a = getApplicationContext().getAssets();
+                Server s = new Server(new File(Environment.getExternalStorageDirectory(), "NOTES"),
+                        getCacheDir(), a::open, token);
+                s.start(5077);
+                server = s;
             }
-            boolean up = ok;
-            runOnUiThread(() -> {
-                waiting = false;
-                if (isDestroyed()) return;
-                if (up) { loaded = true; web.loadUrl(URL_); }
-                else help("Server nahi chala. Check karo: allow-external-apps=true, aur ~/notesapp/log");
-            });
-        }).start();
+            CookieManager.getInstance().setCookie(URL_, "t=" + token);
+            web.loadUrl(URL_);
+            loaded = true;
+        } catch (IOException e) {
+            Toast.makeText(this, "Server start nahi hua: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
@@ -127,21 +110,13 @@ public class MainActivity extends Activity {
             picker.onReceiveValue(u);
             picker = null;
         } else if (req == 2 && res == RESULT_OK && data != null) {
-            start();
             Uri to = data.getData();
             new Thread(() -> {
-                String m = "Backup save nahi hua, dobara try karo";
-                for (int n = 0; n < 10; n++) {
-                    try (InputStream in = new URL(URL_ + "api/export").openStream();
-                         OutputStream out = getContentResolver().openOutputStream(to)) {
-                        byte[] b = new byte[8192];
-                        for (int k; (k = in.read(b)) > 0; ) out.write(b, 0, k);
-                        m = "Backup save ho gaya";
-                        break;
-                    } catch (IOException e) { SystemClock.sleep(1000); }
-                }
+                String m = "Backup save ho gaya";
+                try (OutputStream out = getContentResolver().openOutputStream(to)) { server.export(out); }
+                catch (Exception e) { m = "Backup save nahi hua, dobara try karo"; }
                 String msg = m;
-                runOnUiThread(() -> android.widget.Toast.makeText(this, msg, 1).show());
+                runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
             }).start();
         }
     }
