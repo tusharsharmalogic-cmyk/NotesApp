@@ -124,7 +124,7 @@ class Server {
         String type = path.equals("/") ? "text/html; charset=utf-8" : path.endsWith(".js") ? "text/javascript"
                 : path.endsWith(".css") ? "text/css" : path.endsWith(".woff2") ? "font/woff2"
                 : path.endsWith(".png") ? "image/png" : path.endsWith(".gif") ? "image/gif"
-                : path.endsWith(".webp") ? "image/webp" : "image/jpeg";
+                : path.endsWith(".webm") ? "audio/webm" : path.endsWith(".webp") ? "image/webp" : "image/jpeg";
         send(out, 200, type, o.toByteArray());
     }
 
@@ -241,6 +241,10 @@ class Server {
             drop(d, "trash", t);
             return ok;
         }
+        if (type.equals("subjects") && "order".equals(id)) {
+            d.put("subjects", sorted(d.getJSONArray("subjects"), b.getJSONArray("ids")));
+            return ok;
+        }
         if (id == null) { // naya subject
             if (name.isEmpty()) throw new Http(400);
             JSONObject s = new JSONObject().put("id", nid()).put("name", name).put("chapters", new JSONArray());
@@ -250,6 +254,12 @@ class Server {
         JSONObject[] f = locate(d, id);
         JSONObject s = f[0], c = f[1], n = f[2];
         JSONObject me = n != null ? n : c != null ? c : s;
+        if (sub.equals("move") && n != null) {
+            JSONObject to = locate(d, b.getString("cid"))[1];
+            drop(c, "notes", n);
+            to.getJSONArray("notes").put(n);
+            return ok;
+        }
         if (m.equals("POST")) { // andar naya chapter ya note
             boolean ch = sub.equals("chapters");
             JSONObject x = new JSONObject().put("id", nid());
@@ -286,6 +296,7 @@ class Server {
             if (b.has("title")) n.put("title", title);
             if (b.has("content")) n.put("content", b.getString("content"));
             if (b.has("highlights")) n.put("highlights", b.getJSONArray("highlights"));
+            if (b.has("hc")) n.put("hc", b.getString("hc"));
             n.put("updated", now());
             return new JSONObject().put("updated", n.getLong("updated"));
         } else {
@@ -295,8 +306,10 @@ class Server {
         return ok;
     }
 
+    synchronized JSONObject note(String id) throws Exception { return locate(load(), id)[2]; }
+
     // ---------- images, backup ----------
-    static boolean isImage(String n) { return n.toLowerCase(Locale.ROOT).matches(".*\\.(jpg|jpeg|png|gif|webp)"); }
+    static boolean isImage(String n) { return n.toLowerCase(Locale.ROOT).matches(".*\\.(jpg|jpeg|png|gif|webp|webm)"); }
 
     JSONObject upload(File up, String name) throws Exception {
         img.mkdirs();

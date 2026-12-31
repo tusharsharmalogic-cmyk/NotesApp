@@ -24,8 +24,8 @@ public class MainActivity extends Activity {
         setContentView(web);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
-        web.getSettings().setSupportZoom(true);
-        web.getSettings().setBuiltInZoomControls(true);
+        web.getSettings().setSupportZoom(false);
+        web.getSettings().setBuiltInZoomControls(false);
         web.getSettings().setDisplayZoomControls(false);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -35,18 +35,30 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest r) {
+                if (!"127.0.0.1".equals(r.getOrigin().getHost())) r.deny();
+                else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                    r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                else { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3); r.deny(); }
+            }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (picker != null) picker.onReceiveValue(null);
                 picker = cb;
                 Intent i = p.createIntent();
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                startActivityForResult(i, 1);
+                String t = i.getType();
+                if (t == null || !t.contains("/")) i.setType("*/*");
+                try { startActivityForResult(i, 1); }
+                catch (Exception e) { picker.onReceiveValue(null); picker = null; }
                 return true;
             }
         });
         web.setDownloadListener((url, ua, cd, mime, len) -> {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("application/zip").putExtra(Intent.EXTRA_TITLE, "notes-backup.zip");
+            mdId = url.contains("/api/md/") ? url.substring(url.lastIndexOf('/') + 1) : null;
+            String name = "notes-backup.zip";
+            if (mdId != null) try { name = server.note(mdId).getString("title").replaceAll("[\\\\/:*?\"<>|]", "_") + ".md"; } catch (Exception e) { return; }
+            i.setType(mdId != null ? "text/markdown" : "application/zip").putExtra(Intent.EXTRA_TITLE, name);
             startActivityForResult(i, 2);
         });
         if (Build.VERSION.SDK_INT < 30 && !allowed())
@@ -76,11 +88,19 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) {
+        if (c != 1) return;
         if (allowed()) open();
         else Toast.makeText(this, "Storage permission ke bina notes nahi khulenge", Toast.LENGTH_LONG).show();
     }
 
     static String token;
+    String mdId;
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        if (loaded && "quick".equals(i.getAction())) web.evaluateJavascript("go('#/q')", null);
+    }
 
     void open() {
         try {
@@ -93,7 +113,7 @@ public class MainActivity extends Activity {
                 server = s;
             }
             CookieManager.getInstance().setCookie(URL_, "t=" + token);
-            web.loadUrl(URL_);
+            web.loadUrl("quick".equals(getIntent().getAction()) ? URL_ + "#/q" : URL_);
             loaded = true;
         } catch (IOException e) {
             Toast.makeText(this, "Server start nahi hua: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -112,8 +132,11 @@ public class MainActivity extends Activity {
         } else if (req == 2 && res == RESULT_OK && data != null) {
             Uri to = data.getData();
             new Thread(() -> {
-                String m = "Backup save ho gaya";
-                try (OutputStream out = getContentResolver().openOutputStream(to)) { server.export(out); }
+                String m = "File save ho gayi";
+                try (OutputStream out = getContentResolver().openOutputStream(to)) {
+                    if (mdId == null) server.export(out);
+                    else out.write(("# " + server.note(mdId).getString("title") + "\n\n" + server.note(mdId).getString("content")).getBytes("UTF-8"));
+                }
                 catch (Exception e) { m = "Backup save nahi hua, dobara try karo"; }
                 String msg = m;
                 runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());

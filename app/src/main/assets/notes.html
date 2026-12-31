@@ -2,7 +2,7 @@
 <html lang="hi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0d1b27">
 <title>IMU-CET Notes</title>
 <style>
@@ -24,7 +24,7 @@ main{max-width:760px;margin:0 auto;padding:12px 12px 96px}
 .card .drag{flex:none;width:34px;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:1.15rem;touch-action:none;user-select:none;cursor:grab;background:transparent}
 .card .drag:active{cursor:grabbing}
 .card.dragging{opacity:.9;box-shadow:0 4px 16px rgba(0,0,0,.25);position:relative;z-index:10}
-.card .cin{flex:1;text-decoration:none;color:var(--ink);padding:12px 14px 12px 4px;min-width:0;display:block}
+.card .cin{flex:1;text-decoration:none;color:var(--ink);padding:12px 4px 12px 14px;min-width:0;display:block}
 .card .cin b{display:block;font-size:1.05rem}
 .card .cin small{color:var(--mut);display:block}
 .empty{color:var(--mut);text-align:center;padding:40px 16px}
@@ -98,6 +98,11 @@ mark{background:var(--ac2);color:#000;border-radius:3px;padding:0 2px}
 .md iframe.live{display:block;width:100%;height:80px;border:0;margin:1em 0}
 .lh{display:none;color:var(--mut)}
 #pv .lh{display:block}
+.md{font-size:var(--fs,16px)}.md h1{font-size:1.4em}.md h2{font-size:1.2em}.md audio{width:100%}
+.ib{min-width:30px}
+.pop{position:fixed;left:8px;right:8px;bottom:8px;z-index:30;padding:10px;background:var(--sf);border:1px solid var(--ac);border-radius:10px}.pop[hidden]{display:none}.pop input[type=range]{width:100%}
+#fsp{top:var(--hh);bottom:auto}
+#tint,#dim{position:fixed;inset:0;pointer-events:none;z-index:99;opacity:0}#tint{background:#ffb000;mix-blend-mode:multiply}#dim{background:#000}
 </style>
 </head>
 <body>
@@ -210,7 +215,7 @@ const plain=m=>m.replace(/!\[[^\]]*\]\([^)]*\)/g,'🖼').replace(/[#*>`$_\\\-\[\
 const when=t=>new Date(t*1000).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
 
 function head(title,back,actions=''){
-  $('#hd').innerHTML=(back?`<a class="ib" href="${back}">‹</a>`:'')+`<h1>${esc(title)}</h1>${actions}<button class="ib" onclick="openSearch()" title="Search">🔍</button><button class="ib" onclick="$('#hc').hidden^=1" title="Heading color">🎨</button><button class="ib" onclick="theme()">◐</button>`;
+  $('#hd').innerHTML=(back?`<a class="ib" href="${back}">‹</a>`:'')+`<h1>${esc(title)}</h1>${actions}<button class="ib" onclick="openSearch()" title="Search">🔍</button><button class="ib" onclick="$('#hc').hidden^=1" title="Heading color">🎨</button><button class="ib" onclick="lockZoom(this)" title="Zoom lock">${localStorage.zl?'🔒':'🔓'}</button><button class="ib" onclick="theme()">◐</button>`;
 }
 function fab(label,fn){const b=$('#fab');if(!label){b.hidden=true;return}b.hidden=false;b.textContent=label;b.onclick=fn}
 const empty=t=>`<div class="empty">${t}</div>`;
@@ -223,11 +228,7 @@ function setHC(c){
   if(c){st.setProperty('--hc',c);localStorage.setItem('hc',c)}else{st.removeProperty('--hc');localStorage.removeItem('hc')}
   $('#hc').hidden=true;
 }
-function customHC(){
-  const v=prompt('Color hex code, jaise ff8800:');if(v===null)return;
-  const c='#'+v.trim().replace(/^#/,'');
-  if(CSS.supports('color',c))setHC(c);else alert('Ye hex code sahi nahi hai.');
-}
+async function customHC(){const c=await pickColor('#2f81d6');if(c)setHC(c)}
 $('#hc').innerHTML='<button onclick="setHC()" title="Default">A</button>'
   +['#2f81d6','#1f9d55','#d64545','#e07b00','#8e5bd6','#c2367a'].map(c=>`<button style="background:${c}" onclick="setHC('${c}')"></button>`).join('')
   +'<button onclick="customHC()" title="Custom">#</button>';
@@ -282,63 +283,35 @@ function saveDraw(){
 }
 
 /* ---------- drag reorder ---------- */
-function enableSort(container, onReorder){
-  let drag=null;
-  container.querySelectorAll('.drag').forEach(h=>{
-    h.addEventListener('pointerdown', e=>{
-      const card=h.closest('[data-id]'); if(!card)return;
-      e.preventDefault();
-      drag={card, h, startY:e.clientY};
-      try{h.setPointerCapture(e.pointerId)}catch(_){}
-      card.classList.add('dragging');
-      h.onpointermove=onMove;
-      h.onpointerup=h.onpointercancel=onUp;
-    });
+function enableSort(box,done){
+  box.querySelectorAll('.drag').forEach(h=>h.onpointerdown=e=>{
+    e.preventDefault();const card=h.closest('[data-id]');card.classList.add('dragging');
+    const move=e=>{
+      const o=[...box.children].find(x=>{const r=x.getBoundingClientRect();return x!==card&&e.clientY>r.top&&e.clientY<r.bottom});
+      if(o)box.insertBefore(card,card.compareDocumentPosition(o)&4?o.nextSibling:o);
+      if(e.clientY<90)scrollBy(0,-12);else if(e.clientY>innerHeight-60)scrollBy(0,12);
+    };
+    const up=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);
+      card.classList.remove('dragging');done([...box.children].map(c=>c.dataset.id))};
+    addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up);
   });
-  function onMove(e){
-    if(!drag)return;
-    const y=e.clientY, card=drag.card;
-    const dy=y-drag.startY;
-    card.style.transform=`translateY(${dy}px)`;
-    const all=[...container.querySelectorAll('[data-id]')];
-    const idx=all.indexOf(card);
-    let moved=false;
-    if(idx+1<all.length){
-      const r=all[idx+1].getBoundingClientRect();
-      if(y>r.top+r.height/2){container.insertBefore(card,all[idx+1].nextSibling);moved=true}
-    }
-    if(!moved && idx-1>=0){
-      const r=all[idx-1].getBoundingClientRect();
-      if(y<r.top+r.height/2){container.insertBefore(card,all[idx-1]);moved=true}
-    }
-    if(moved){drag.startY=e.clientY;card.style.transform=''}
-  }
-  function onUp(){
-    if(!drag)return;
-    const {card,h}=drag;
-    h.onpointermove=h.onpointerup=h.onpointercancel=null;
-    card.classList.remove('dragging');
-    card.style.transform='';
-    drag=null;
-    const ids=[...container.querySelectorAll('[data-id]')].map(c=>c.dataset.id);
-    onReorder(ids);
-  }
 }
 
 function cardHTML(id, title, sub, href, hueVal){
   return `<div class="card" data-id="${id}" style="--h:${hueVal}">
-    <div class="drag" title="Drag to reorder">≡</div>
     <a class="cin" href="${href}"><b>${title}</b><small>${sub}</small></a>
+    <div class="drag" title="Drag to reorder">≡</div>
   </div>`;
 }
 
 /* ---------- views ---------- */
 function viewHome(){
-  head('IMU-CET Notes',null,'<a class="ib" href="/api/export" download title="Backup">⬇</a><button class="ib" onclick="pickBackup()" title="Restore">⬆</button><a class="ib" href="#/t" title="Trash">♻️</a>');
+  head('NOTES',null,'<a class="ib" href="#/set" title="Settings">⚙️</a><a class="ib" href="#/t" title="Trash">♻️</a>');
   const cards=DB.subjects.map(s=>{const nn=s.chapters.reduce((a,c)=>a+c.notes.length,0);
-    return `<a class="card plain" style="--h:${hue(s.name)}" href="#/s/${s.id}"><b>${esc(s.name)}</b><small>${s.chapters.length} chapters · ${nn} notes</small></a>`}).join('');
+    return cardHTML(s.id,esc(s.name),s.chapters.length+' chapters · '+nn+' notes','#/s/'+s.id,hue(s.name))}).join('');
   $('#app').innerHTML=`<input id="q" class="search" placeholder="Saare notes me search karo" oninput="search(this.value)"><div id="res"></div><div id="list">${cards||empty('Abhi koi subject nahi hai.<br>+ Subject dabake pehla subject add karo.')}</div>`;
   fab('+ Subject',addSubject);
+  enableSort($('#list'),ids=>{DB.subjects=ids.map(findS);api('PATCH','/api/subjects/order',{ids})});
 }
 function search(q){
   q=q.trim().toLowerCase();$('#list').hidden=!!q;
@@ -383,8 +356,8 @@ function viewChapter(id){
 function viewNote(id){
   const f=findN(id);if(!f.n)return go('#/');
   cur=f;editing=startEdit;startEdit=false;
-  head(f.n.title,'#/c/'+f.c.id,`<button class="ib" id="hbtn" onclick="highlightSel()" title="Highlight selected text">🖍</button><button class="ib" id="eb" onclick="toggleEdit()"></button><button class="ib" onclick="delItem('n','${id}')">🗑</button>`);
-  fab(null);renderNote();
+  head(f.n.title,'#/c/'+f.c.id,`<button class="ib" id="hbtn" onclick="highlightSel()" title="Highlight selected text">🖍</button><button class="ib" id="eb" onclick="toggleEdit()"></button><button class="ib" onclick="$('#fsp').hidden^=1">Aa</button><a class="ib" href="/api/md/${id}" download title=".md export">⤓</a><button class="ib" onclick="delItem('n','${id}')">🗑</button>`);
+  fab(null);return renderNote();
 }
 function fitMath(root){
   root.querySelectorAll('.katex').forEach(k=>{
@@ -454,6 +427,7 @@ async function renderNote(){
    <button onclick="pre('- ')">•</button><button onclick="pre('- [ ] ')">☑</button>
    <button onclick="wrap('$','$','x^2')">ƒ</button><button onclick="wrap('\n$$\n','\n$$\n','\\frac{a}{b}')">∑</button>
    <button onclick="ins('\n| A | B |\n|---|---|\n| 1 | 2 |\n')">▦</button><button onclick="wrap('\`','\`','code')">&lt;/&gt;</button>
+   <button onclick="voice(this)" title="Voice note">🎤</button>
    <button id="pb" onclick="togglePrev()">👁</button>
   </div>
   <input type="file" id="fi" accept="image/*" multiple hidden>
@@ -624,7 +598,7 @@ async function removeHl(hidx){
   const n=cur.n; if(!n.highlights)return;
   n.highlights.splice(hidx,1);
   try{await api('PATCH','/api/notes/'+n.id,{highlights:n.highlights})}catch(e){console.error(e)}
-  await renderNote();
+  await keepY();
 }
 async function highlightSel(){
   const sel=getSelection();
@@ -639,12 +613,12 @@ async function highlightSel(){
   preR.setEnd(range.startContainer, range.startOffset);
   const beforeText=textOf(preR.cloneContents());
   const occ=(beforeText.match(new RegExp(escapeRe(text),'g'))||[]).length;
-  const color=prompt('Color hex (bina # ke):','ffe066');
+  const color=await pickColor('#ffe066');
   if(!color)return;
-  cur.n.highlights=[...(cur.n.highlights||[]), {text, occ, color:'#'+color.replace(/^#/,'')}];
+  cur.n.highlights=[...(cur.n.highlights||[]), {text, occ, color}];
   try{await api('PATCH','/api/notes/'+cur.n.id,{highlights:cur.n.highlights})}catch(e){console.error(e)}
   sel.removeAllRanges();
-  await renderNote();
+  await keepY();
 }
 
 /* ---------- autosave ---------- */
@@ -707,14 +681,115 @@ function pickBackup(){
 }
 
 /* ---------- router ---------- */
-function route(){
-  doSave();closeSearch();closeDraw();
-  const[,k,id]=(location.hash.slice(1)||'/').split('/');
-  if(k==='t')viewTrash();else if(k==='s')viewSubject(id);else if(k==='c')viewChapter(id);else if(k==='n')viewNote(id);else viewHome();
-  scrollTo(0,0);
+let at_='';
+addEventListener('scroll',()=>{if(at_)localStorage['sc:'+at_]=scrollY});
+async function route(){
+  at_='';doSave();closeSearch();closeDraw();$('#fsp').hidden=true;$('#bar').hidden=true;picked.clear();
+  const h=location.hash||'#/',[,k,id]=h.split('/'),j=jump;
+  const v={t:viewTrash,s:viewSubject,c:viewChapter,n:viewNote,set:viewSet,q:viewQuick}[k]||viewHome;
+  scrollTo(0,0);await v(id);paintHC();
+  if(!j){const y=+localStorage['sc:'+h]||0;scrollTo(0,y);setTimeout(()=>{scrollTo(0,y);at_=h},400)}else at_=h;
 }
 addEventListener('hashchange',route);
 api('GET','/api/data').then(d=>{DB=d;route()}).catch(()=>{$('#app').innerHTML=empty('Server se connect nahi hua.<br>App band karke dobara kholo.')});
+</script>
+<div id="fsp" class="pop" hidden>Text size<input type="range" min="11" max="34" id="fsr"></div>
+<div id="bar" class="pop" hidden></div><div id="cp" class="pop" hidden></div><div id="tint"></div><div id="dim"></div>
+<script>
+const L=localStorage;
+function hex(h,s,l){const f=n=>{const k=(n+h/30)%12,a=s/100*Math.min(l/100,1-l/100);return Math.round(255*(l/100-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};return '#'+f(0)+f(8)+f(4)}
+function pickColor(init){return new Promise(ok=>{
+  const p=$('#cp');p.hidden=false;
+  p.innerHTML=`Rang<input type="range" max="360" value="50">Gehrai<input type="range" max="100" value="90">Halka / gehra<input type="range" max="100" value="65"><input class="search" id="hx" value="${init}"><div id="sw" style="height:36px;background:${init}"></div><div class="tb"><button id="y">✓ OK</button><button id="x">✕</button></div>`;
+  const r=p.querySelectorAll('[type=range]'),hx=$('#hx');
+  r.forEach(i=>i.oninput=()=>{hx.value=hex(...[...r].map(x=>+x.value));$('#sw').style.background=hx.value});
+  hx.oninput=()=>$('#sw').style.background='#'+hx.value.replace('#','');
+  $('#y').onclick=()=>{const c='#'+hx.value.trim().replace('#','');if(!CSS.supports('color',c))return alert('Hex code sahi nahi hai.');p.hidden=true;ok(c)};
+  $('#x').onclick=()=>{p.hidden=true;ok(null)};
+})}
+function look(){
+  const d=document.documentElement,b=L['bg:'+d.dataset.theme];
+  b?d.style.setProperty('--bg',b):d.style.removeProperty('--bg');
+  d.style.setProperty('--fs',(L.fs||16)+'px');
+  $('#tint').style.opacity=(L.tint||0)/100;$('#dim').style.opacity=(L.dim||0)/100;
+  $('#app').style.zoom=L.zoom||1;
+}
+const th0=theme;theme=()=>{th0();look()};
+$('#fsr').value=L.fs||16;$('#fsr').oninput=e=>{L.fs=e.target.value;look()};
+function paintHC(){const n=location.hash.startsWith('#/n/')&&cur?.n,c=(n&&n.hc)||L.hc,s=document.documentElement.style;c?s.setProperty('--hc',c):s.removeProperty('--hc')}
+function setHC(c){
+  if(location.hash.startsWith('#/n/')){cur.n.hc=c||'';api('PATCH','/api/notes/'+cur.n.id,{hc:cur.n.hc})}
+  else if(c)L.hc=c;else L.removeItem('hc');
+  paintHC();$('#hc').hidden=true;
+}
+async function keepY(){const y=scrollY;await renderNote();scrollTo(0,y)}
+function viewSet(){
+  head('Settings','#/');fab(null);
+  const r=(k,t,m)=>`<p>${t}<input type="range" style="width:100%" max="${m}" value="${L[k]||0}" oninput="L.${k}=this.value;look()"></p>`;
+  $('#app').innerHTML=`<div class="tb" style="position:static"><a class="card plain" href="/api/export" download>⬇ Export (backup)</a><button onclick="pickBackup()">⬆ Import</button></div>
+  ${['light','dark'].map(t=>`<div class="tb" style="position:static"><button onclick="setBg('${t}')">${t} background</button><button onclick="L.removeItem('bg:${t}');look()">Default</button></div>`).join('')}
+  ${r('tint','Yellow tint (eye care)',45)}${r('dim','Screen dim (raat ke liye)',70)}`;
+}
+async function setBg(t){const c=await pickColor(L['bg:'+t]||(t==='dark'?'#000000':'#e9eef0'));if(c){L['bg:'+t]=c;look()}}
+/* zoom */
+function lockZoom(b){L.zl?L.removeItem('zl'):L.zl=1;b.textContent=L.zl?'🔒':'🔓'}
+let d0=0,z0=1;const gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+addEventListener('touchstart',e=>{d0=e.touches.length===2?gap(e.touches):0;z0=+L.zoom||1});
+addEventListener('touchmove',e=>{if(!d0||e.touches.length!==2||L.zl||!$('#dp').hidden)return;e.preventDefault();L.zoom=Math.min(3,Math.max(.5,z0*gap(e.touches)/d0));look()},{passive:false});
+/* multi select */
+const picked=new Set();let hold,held=false;
+function showSel(){
+  document.querySelectorAll('#nlist [data-id]').forEach(c=>c.style.outline=picked.has(c.dataset.id)?'3px solid var(--ac)':'');
+  const b=$('#bar');b.hidden=!picked.size;
+  b.innerHTML=`${picked.size} selected<select class="search" id="to" onchange="bulk(this.value)"><option value="">Move karo…</option>${DB.subjects.map(s=>s.chapters.map(c=>`<option value="${c.id}">${esc(s.name)} › ${esc(c.name)}</option>`).join('')).join('')}</select><div class="tb"><button onclick="bulk()">🗑 Delete</button><button onclick="picked.clear();showSel()">✕</button></div>`;
+}
+async function bulk(cid){
+  if(cid===''||(!cid&&!confirm('Selected notes trash me daalein?')))return;
+  for(const id of picked)await(cid?api('PATCH',`/api/notes/${id}/move`,{cid}):api('DELETE','/api/notes/'+id));
+  DB=await api('GET','/api/data');route();
+}
+const tog=id=>{picked.has(id)?picked.delete(id):picked.add(id);showSel()};
+addEventListener('pointerdown',e=>{held=false;const a=e.target.closest('#nlist .cin');if(a)hold=setTimeout(()=>{held=true;tog(a.parentNode.dataset.id)},500)});
+['pointerup','pointercancel','scroll'].forEach(n=>addEventListener(n,()=>clearTimeout(hold)));
+addEventListener('contextmenu',e=>{if(e.target.closest('#nlist'))e.preventDefault()});
+addEventListener('click',e=>{const a=e.target.closest('#nlist .cin');if(a&&(held||picked.size)){e.preventDefault();if(!held)tog(a.parentNode.dataset.id);held=false}},true);
+/* voice */
+let rec;
+async function voice(btn){
+  if(rec){rec.stop();return}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[],ta=box();
+    rec=new MediaRecorder(st);btn.textContent='⏹';
+    rec.ondataavailable=e=>parts.push(e.data);
+    rec.onstop=async()=>{st.getTracks().forEach(t=>t.stop());rec=null;btn.textContent='🎤';
+      const r=await fetch('/api/upload',{method:'POST',headers:{'X-Name':'voice.webm'},body:new Blob(parts)});
+      if(!r.ok||!ta.isConnected)return alert('Voice note save nahi hua.');
+      ta.setRangeText('\n<audio controls src="'+(await r.json()).url+'"></audio>\n');ta.dispatchEvent(new Event('input'));doSave()};
+    rec.start();
+  }catch(e){alert('Mic permission allow karke dobara 🎤 dabao.')}
+}
+addEventListener('hashchange',()=>rec&&rec.stop());
+/* quick note */
+function viewQuick(){
+  head('Quick note','#/');fab(null);
+  const o=a=>'<option value="">— Temporary —</option>'+a.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+  $('#app').innerHTML=`<select id="qs" class="search">${o(DB.subjects)}</select><select id="qc" class="search">${o([])}</select><input id="qt" class="tin" placeholder="Title"><textarea id="qx" class="search" rows="10" placeholder="Note likho"></textarea><button class="card plain" onclick="saveQuick(this)">✓ Save</button>`;
+  $('#qs').onchange=e=>$('#qc').innerHTML=o(findS(e.target.value)?.chapters||[]);
+  $('#qx').value=L.qd||'';$('#qx').oninput=e=>L.qd=e.target.value;
+}
+async function saveQuick(b){
+  b.disabled=true;
+  try{
+    let s=findS($('#qs').value),c=s&&s.chapters.find(c=>c.id===$('#qc').value);
+    if(!c){
+      if(!s){s=DB.subjects.find(x=>x.name==='Temporary');if(!s){s=await api('POST','/api/subjects',{name:'Temporary'});DB.subjects.push(s)}}
+      c=s.chapters.find(x=>x.name==='Temporary');if(!c){c=await api('POST',`/api/subjects/${s.id}/chapters`,{name:'Temporary'});s.chapters.push(c)}
+    }
+    const n=await api('POST',`/api/chapters/${c.id}/notes`,{title:$('#qt').value}),content=$('#qx').value;
+    await api('PATCH','/api/notes/'+n.id,{content});n.content=content;c.notes.push(n);L.removeItem('qd');go('#/n/'+n.id);
+  }catch(e){b.disabled=false;alert('Save nahi hua, dobara try karo.')}
+}
+look();
 </script>
 </body>
 </html>
