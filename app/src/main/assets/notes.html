@@ -103,6 +103,7 @@ mark{background:var(--ac2);color:#000;border-radius:3px;padding:0 2px}
 .pop{position:fixed;left:8px;right:8px;bottom:8px;z-index:30;padding:10px;background:var(--sf);border:1px solid var(--ac);border-radius:10px}.pop[hidden]{display:none}.pop input[type=range]{width:100%}
 #fsp{top:var(--hh);bottom:auto}
 #tint,#dim{position:fixed;inset:0;pointer-events:none;z-index:99;opacity:0}#tint{background:#ffb000;mix-blend-mode:multiply}#dim{background:#000}
+#nlist{user-select:none;-webkit-user-select:none}.ck{width:24px;height:24px;align-self:center;margin-left:10px;flex:none}
 </style>
 </head>
 <body>
@@ -215,7 +216,7 @@ const plain=m=>m.replace(/!\[[^\]]*\]\([^)]*\)/g,'🖼').replace(/[#*>`$_\\\-\[\
 const when=t=>new Date(t*1000).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
 
 function head(title,back,actions=''){
-  $('#hd').innerHTML=(back?`<a class="ib" href="${back}">‹</a>`:'')+`<h1>${esc(title)}</h1>${actions}<button class="ib" onclick="openSearch()" title="Search">🔍</button><button class="ib" onclick="$('#hc').hidden^=1" title="Heading color">🎨</button><button class="ib" onclick="lockZoom(this)" title="Zoom lock">${localStorage.zl?'🔒':'🔓'}</button><button class="ib" onclick="theme()">◐</button>`;
+  $('#hd').innerHTML=(back?`<a class="ib" href="${back}">‹</a>`:'')+`<h1>${esc(title)}</h1>${actions}<button class="ib" onclick="openSearch()" title="Search">🔍</button><button class="ib" onclick="$('#hc').hidden^=1" title="Heading color">🎨</button><button class="ib" onclick="lockZoom(this)" title="Zoom lock">${localStorage['zl:'+(location.hash||'#/')]?'🔒':'🔓'}</button><button class="ib" onclick="theme()">◐</button>`;
 }
 function fab(label,fn){const b=$('#fab');if(!label){b.hidden=true;return}b.hidden=false;b.textContent=label;b.onclick=fn}
 const empty=t=>`<div class="empty">${t}</div>`;
@@ -356,7 +357,7 @@ function viewChapter(id){
 function viewNote(id){
   const f=findN(id);if(!f.n)return go('#/');
   cur=f;editing=startEdit;startEdit=false;
-  head(f.n.title,'#/c/'+f.c.id,`<button class="ib" id="hbtn" onclick="highlightSel()" title="Highlight selected text">🖍</button><button class="ib" id="eb" onclick="toggleEdit()"></button><button class="ib" onclick="$('#fsp').hidden^=1">Aa</button><a class="ib" href="/api/md/${id}" download title=".md export">⤓</a><button class="ib" onclick="delItem('n','${id}')">🗑</button>`);
+  head(f.n.title,'#/c/'+f.c.id,`<button class="ib" id="hbtn" onclick="highlightSel()" title="Highlight selected text">🖍</button><button class="ib" id="eb" onclick="toggleEdit()"></button><button class="ib" onclick="$('#fsp').hidden^=1">Aa</button><a class="ib" href="/api/md/${id}" title=".md export">⤓</a><button class="ib" onclick="delItem('n','${id}')">🗑</button>`);
   fab(null);return renderNote();
 }
 function fitMath(root){
@@ -428,6 +429,7 @@ async function renderNote(){
    <button onclick="wrap('$','$','x^2')">ƒ</button><button onclick="wrap('\n$$\n','\n$$\n','\\frac{a}{b}')">∑</button>
    <button onclick="ins('\n| A | B |\n|---|---|\n| 1 | 2 |\n')">▦</button><button onclick="wrap('\`','\`','code')">&lt;/&gt;</button>
    <button onclick="voice(this)" title="Voice note">🎤</button>
+   <button onclick="addAudio()" title="Audio import">🎵</button>
    <button id="pb" onclick="togglePrev()">👁</button>
   </div>
   <input type="file" id="fi" accept="image/*" multiple hidden>
@@ -687,7 +689,9 @@ async function route(){
   at_='';doSave();closeSearch();closeDraw();$('#fsp').hidden=true;$('#bar').hidden=true;picked.clear();
   const h=location.hash||'#/',[,k,id]=h.split('/'),j=jump;
   const v={t:viewTrash,s:viewSubject,c:viewChapter,n:viewNote,set:viewSet,q:viewQuick}[k]||viewHome;
-  scrollTo(0,0);await v(id);paintHC();
+  if(window.stale){stale=false;await doSave();DB=await api('GET','/api/data')}
+  if(k!=='q')L.last=h;
+  look();scrollTo(0,0);await v(id);paintHC();
   if(!j){const y=+localStorage['sc:'+h]||0;scrollTo(0,y);setTimeout(()=>{scrollTo(0,y);at_=h},400)}else at_=h;
 }
 addEventListener('hashchange',route);
@@ -709,10 +713,17 @@ function pickColor(init){return new Promise(ok=>{
 })}
 function look(){
   const d=document.documentElement,b=L['bg:'+d.dataset.theme];
-  b?d.style.setProperty('--bg',b):d.style.removeProperty('--bg');
+  const names=['--bg','--sf','--cd','--ln','--ink','--mut'];
+  names.forEach(n=>d.style.removeProperty(n));
+  if(b){
+    const x=document.createElement('canvas').getContext('2d');x.fillStyle=b;
+    const [r,g,bl]=x.fillStyle.match(/\w\w/g).map(v=>parseInt(v,16));
+    const ink=r*.3+g*.59+bl*.11>140?'#111111':'#f2f2f2',mix=p=>`color-mix(in srgb,${b},${ink} ${p}%)`;
+    [b,mix(7),mix(13),mix(25),ink,mix(65)].forEach((v,i)=>d.style.setProperty(names[i],v));
+  }
   d.style.setProperty('--fs',(L.fs||16)+'px');
   $('#tint').style.opacity=(L.tint||0)/100;$('#dim').style.opacity=(L.dim||0)/100;
-  $('#app').style.zoom=L.zoom||1;
+  $('#app').style.zoom=L['zoom:'+zk()]||1;
 }
 const th0=theme;theme=()=>{th0();look()};
 $('#fsr').value=L.fs||16;$('#fsr').oninput=e=>{L.fs=e.target.value;look()};
@@ -726,20 +737,25 @@ async function keepY(){const y=scrollY;await renderNote();scrollTo(0,y)}
 function viewSet(){
   head('Settings','#/');fab(null);
   const r=(k,t,m)=>`<p>${t}<input type="range" style="width:100%" max="${m}" value="${L[k]||0}" oninput="L.${k}=this.value;look()"></p>`;
-  $('#app').innerHTML=`<div class="tb" style="position:static"><a class="card plain" href="/api/export" download>⬇ Export (backup)</a><button onclick="pickBackup()">⬆ Import</button></div>
+  $('#app').innerHTML=`<div class="tb" style="position:static"><button style="flex:1" onclick="location.href='/api/export'">⬇ Export</button><button style="flex:1" onclick="pickBackup()">⬆ Import</button></div>
   ${['light','dark'].map(t=>`<div class="tb" style="position:static"><button onclick="setBg('${t}')">${t} background</button><button onclick="L.removeItem('bg:${t}');look()">Default</button></div>`).join('')}
   ${r('tint','Yellow tint (eye care)',45)}${r('dim','Screen dim (raat ke liye)',70)}`;
 }
 async function setBg(t){const c=await pickColor(L['bg:'+t]||(t==='dark'?'#000000':'#e9eef0'));if(c){L['bg:'+t]=c;look()}}
 /* zoom */
-function lockZoom(b){L.zl?L.removeItem('zl'):L.zl=1;b.textContent=L.zl?'🔒':'🔓'}
+function lockZoom(b){const k='zl:'+zk();L[k]?L.removeItem(k):L[k]=1;b.textContent=L[k]?'🔒':'🔓'}
 let d0=0,z0=1;const gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
-addEventListener('touchstart',e=>{d0=e.touches.length===2?gap(e.touches):0;z0=+L.zoom||1});
-addEventListener('touchmove',e=>{if(!d0||e.touches.length!==2||L.zl||!$('#dp').hidden)return;e.preventDefault();L.zoom=Math.min(3,Math.max(.5,z0*gap(e.touches)/d0));look()},{passive:false});
+addEventListener('touchstart',e=>{d0=e.touches.length===2?gap(e.touches):0;z0=+L['zoom:'+zk()]||1});
+addEventListener('touchmove',e=>{if(!d0||e.touches.length!==2||L['zl:'+zk()]||!$('#dp').hidden)return;e.preventDefault();L['zoom:'+zk()]=Math.min(3,Math.max(.5,z0*gap(e.touches)/d0));look()},{passive:false});
 /* multi select */
 const picked=new Set();let hold,held=false;
 function showSel(){
-  document.querySelectorAll('#nlist [data-id]').forEach(c=>c.style.outline=picked.has(c.dataset.id)?'3px solid var(--ac)':'');
+  document.querySelectorAll('#nlist [data-id]').forEach(c=>{
+    let k=c.querySelector('.ck');
+    if(!picked.size){k?.remove();return}
+    if(!k){k=document.createElement('input');k.type='checkbox';k.className='ck';c.prepend(k);k.onclick=()=>tog(c.dataset.id)}
+    k.checked=picked.has(c.dataset.id);
+  });
   const b=$('#bar');b.hidden=!picked.size;
   b.innerHTML=`${picked.size} selected<select class="search" id="to" onchange="bulk(this.value)"><option value="">Move karo…</option>${DB.subjects.map(s=>s.chapters.map(c=>`<option value="${c.id}">${esc(s.name)} › ${esc(c.name)}</option>`).join('')).join('')}</select><div class="tb"><button onclick="bulk()">🗑 Delete</button><button onclick="picked.clear();showSel()">✕</button></div>`;
 }
@@ -749,10 +765,19 @@ async function bulk(cid){
   DB=await api('GET','/api/data');route();
 }
 const tog=id=>{picked.has(id)?picked.delete(id):picked.add(id);showSel()};
-addEventListener('pointerdown',e=>{held=false;const a=e.target.closest('#nlist .cin');if(a)hold=setTimeout(()=>{held=true;tog(a.parentNode.dataset.id)},500)});
-['pointerup','pointercancel','scroll'].forEach(n=>addEventListener(n,()=>clearTimeout(hold)));
+let tx=0,ty=0;
+const stop=()=>clearTimeout(hold);
+addEventListener('touchstart',e=>{stop();held=false;const a=e.target.closest('#nlist .cin');if(!a||e.touches.length>1)return;
+  tx=e.touches[0].clientX;ty=e.touches[0].clientY;
+  hold=setTimeout(()=>{held=true;navigator.vibrate?.(40);picked.add(a.parentNode.dataset.id);showSel()},1500)},{passive:true});
+addEventListener('touchmove',e=>{if(Math.hypot(e.touches[0].clientX-tx,e.touches[0].clientY-ty)>12)stop()},{passive:true});
+['touchend','touchcancel','scroll'].forEach(n=>addEventListener(n,stop));
 addEventListener('contextmenu',e=>{if(e.target.closest('#nlist'))e.preventDefault()});
-addEventListener('click',e=>{const a=e.target.closest('#nlist .cin');if(a&&(held||picked.size)){e.preventDefault();if(!held)tog(a.parentNode.dataset.id);held=false}},true);
+addEventListener('click',e=>{const a=e.target.closest('#nlist .cin');if(!a)return;
+  if(held)held=false;else if(picked.size)tog(a.parentNode.dataset.id);else go(a.dataset.href)});
+const vc=viewChapter;
+viewChapter=id=>{vc(id);document.querySelectorAll('#nlist a.cin').forEach(a=>{
+  const d=document.createElement('div');d.className='cin';d.dataset.href=a.getAttribute('href');d.innerHTML=a.innerHTML;a.replaceWith(d)})};
 /* voice */
 let rec;
 async function voice(btn){
@@ -766,9 +791,28 @@ async function voice(btn){
       if(!r.ok||!ta.isConnected)return alert('Voice note save nahi hua.');
       ta.setRangeText('\n<audio controls src="'+(await r.json()).url+'"></audio>\n');ta.dispatchEvent(new Event('input'));doSave()};
     rec.start();
-  }catch(e){alert('Mic permission allow karke dobara 🎤 dabao.')}
+  }catch(e){alert('Mic chalu nahi hua: '+e.name)}
 }
 addEventListener('hashchange',()=>rec&&rec.stop());
+function addAudio(){
+  const i=Object.assign(document.createElement('input'),{type:'file',accept:'audio/*'}),ta=box();
+  i.onchange=async()=>{
+    const f=i.files[0];if(!f)return;
+    const r=await fetch('/api/upload',{method:'POST',headers:{'X-Name':encodeURIComponent(f.name)},body:f});
+    const url=r.ok&&(await r.json()).url;
+    if(!url||url.endsWith('.jpg')||!ta.isConnected)return alert('Ye audio add nahi hua.');
+    ta.setRangeText('\n<audio controls src="'+url+'"></audio>\n');ta.dispatchEvent(new Event('input'));doSave();
+  };
+  window.picking=i;i.click();
+}
+/* resume */
+const zk=()=>location.hash||'#/';
+if(!location.hash&&L.last)history.replaceState(null,'',L.last);
+if(L.ed===location.hash)startEdit=true;
+const rn=renderNote;
+renderNote=async()=>{await rn();L.ed=editing?location.hash:'';const t=$('#ta');
+  if(editing&&t){const k='ta:'+cur.n.id;t.scrollTop=+L[k]||0;t.onscroll=()=>L[k]=t.scrollTop}};
+function refresh(){window.stale=true;if(!(editing&&location.hash.startsWith('#/n/')))route()}
 /* quick note */
 function viewQuick(){
   head('Quick note','#/');fab(null);

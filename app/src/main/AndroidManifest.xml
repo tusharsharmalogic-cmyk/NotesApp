@@ -3,8 +3,10 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <application android:label="Notes" android:icon="@android:drawable/ic_menu_edit"
         android:usesCleartextTraffic="true" android:requestLegacyExternalStorage="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity android:name=".QuickNote" android:label="Quick note" android:taskAffinity="" android:excludeFromRecents="true" android:windowSoftInputMode="stateVisible|adjustResize" android:theme="@android:style/Theme.DeviceDefault.Dialog"/>
         <service android:name=".QuickTile" android:exported="true" android:label="Quick note" android:icon="@android:drawable/ic_menu_edit" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
         <activity android:launchMode="singleTop" android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"

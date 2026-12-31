@@ -124,7 +124,10 @@ class Server {
         String type = path.equals("/") ? "text/html; charset=utf-8" : path.endsWith(".js") ? "text/javascript"
                 : path.endsWith(".css") ? "text/css" : path.endsWith(".woff2") ? "font/woff2"
                 : path.endsWith(".png") ? "image/png" : path.endsWith(".gif") ? "image/gif"
-                : path.endsWith(".webm") ? "audio/webm" : path.endsWith(".webp") ? "image/webp" : "image/jpeg";
+                : path.endsWith(".webm") ? "audio/webm" : path.endsWith(".mp3") ? "audio/mpeg"
+                : path.matches(".*\\.(m4a|mp4)") ? "audio/mp4" : path.matches(".*\\.(ogg|oga|opus)") ? "audio/ogg"
+                : path.endsWith(".wav") ? "audio/wav" : path.endsWith(".flac") ? "audio/flac"
+                : path.endsWith(".aac") ? "audio/aac" : path.endsWith(".amr") ? "audio/amr" : path.endsWith(".3gp") ? "audio/3gpp" : path.endsWith(".webp") ? "image/webp" : "image/jpeg";
         send(out, 200, type, o.toByteArray());
     }
 
@@ -289,6 +292,7 @@ class Server {
             d.put("trash", new JSONArray(l));
             return ok;
         }
+        if (m.equals("GET")) throw new Http(404);
         if (sub.equals("order")) {
             String key = c == null ? "chapters" : "notes";
             me.put(key, sorted(me.getJSONArray(key), b.getJSONArray("ids")));
@@ -308,8 +312,25 @@ class Server {
 
     synchronized JSONObject note(String id) throws Exception { return locate(load(), id)[2]; }
 
+    static JSONObject named(JSONArray a, String name, String child) throws JSONException {
+        for (int i = 0; i < a.length(); i++)
+            if (a.getJSONObject(i).optString("name").equals(name)) return a.getJSONObject(i);
+        JSONObject o = new JSONObject().put("id", nid()).put("name", name).put(child, new JSONArray());
+        a.put(o);
+        return o;
+    }
+
+    synchronized void quick(String sid, String cid, String title, String content) throws Exception {
+        JSONObject d = load();
+        JSONObject s = sid == null ? named(d.getJSONArray("subjects"), "Temporary", "chapters") : find(d.getJSONArray("subjects"), sid);
+        JSONObject c = cid == null ? named(s.getJSONArray("chapters"), "Temporary", "notes") : find(s.getJSONArray("chapters"), cid);
+        c.getJSONArray("notes").put(new JSONObject().put("id", nid()).put("title", title.isEmpty() ? "Untitled" : title)
+                .put("content", content).put("updated", now()));
+        save(d);
+    }
+
     // ---------- images, backup ----------
-    static boolean isImage(String n) { return n.toLowerCase(Locale.ROOT).matches(".*\\.(jpg|jpeg|png|gif|webp|webm)"); }
+    static boolean isImage(String n) { return n.toLowerCase(Locale.ROOT).matches(".*\\.(jpg|jpeg|png|gif|webp|webm|mp3|m4a|aac|ogg|oga|wav|flac|opus|amr|3gp|mp4)"); }
 
     JSONObject upload(File up, String name) throws Exception {
         img.mkdirs();

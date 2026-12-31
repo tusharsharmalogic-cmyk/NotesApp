@@ -29,7 +29,12 @@ public class MainActivity extends Activity {
         web.getSettings().setDisplayZoomControls(false);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                if ("127.0.0.1".equals(r.getUrl().getHost())) return false;
+                if ("127.0.0.1".equals(r.getUrl().getHost())) {
+                    String p = String.valueOf(r.getUrl().getPath());
+                    if (!p.equals("/api/export") && !p.startsWith("/api/md/")) return false;
+                    saveFile(p);
+                    return true;
+                }
                 try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) { }
                 return true;
             }
@@ -39,7 +44,7 @@ public class MainActivity extends Activity {
                 if (!"127.0.0.1".equals(r.getOrigin().getHost())) r.deny();
                 else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                     r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                else { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3); r.deny(); }
+                else { mic = r; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3); }
             }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (picker != null) picker.onReceiveValue(null);
@@ -53,17 +58,19 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        web.setDownloadListener((url, ua, cd, mime, len) -> {
+        web.setDownloadListener((url, ua, cd, mime, len) -> saveFile(url));
+        if (Build.VERSION.SDK_INT < 30 && !allowed())
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+    }
+
+    void saveFile(String url) {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
             mdId = url.contains("/api/md/") ? url.substring(url.lastIndexOf('/') + 1) : null;
             String name = "notes-backup.zip";
             if (mdId != null) try { name = server.note(mdId).getString("title").replaceAll("[\\\\/:*?\"<>|]", "_") + ".md"; } catch (Exception e) { return; }
             i.setType(mdId != null ? "text/markdown" : "application/zip").putExtra(Intent.EXTRA_TITLE, name);
             startActivityForResult(i, 2);
-        });
-        if (Build.VERSION.SDK_INT < 30 && !allowed())
-            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
-    }
+        }
 
     boolean allowed() {
         if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
@@ -72,7 +79,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (loaded) return;
+        if (loaded) {
+            if (stale) { stale = false; web.evaluateJavascript("refresh()", null); }
+            return;
+        }
         if (allowed()) open();
         else if (Build.VERSION.SDK_INT >= 30 && !asking) {
             asking = true;
@@ -88,6 +98,11 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) {
+        if (c == 3 && mic != null) {
+            if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) mic.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else mic.deny();
+            mic = null;
+        }
         if (c != 1) return;
         if (allowed()) open();
         else Toast.makeText(this, "Storage permission ke bina notes nahi khulenge", Toast.LENGTH_LONG).show();
@@ -95,6 +110,8 @@ public class MainActivity extends Activity {
 
     static String token;
     String mdId;
+    PermissionRequest mic;
+    static volatile boolean stale;
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
