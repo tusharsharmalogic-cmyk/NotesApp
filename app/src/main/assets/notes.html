@@ -135,7 +135,7 @@ async function renderMD(src,keyPrefix=''){
   await libs;
   if(!window.marked)return '<div class="plain">'+esc(src)+'</div>';
   const store=[],live=[];
-  src=src.replace(/^```live[^\n]*\n([\s\S]*?)^```[ \t]*$/gm,(_,code)=>'\n@@L'+(live.push(code)-1)+'@@\n');
+  src=src.replace(/^(?:```live[^\n]*\n([\s\S]*?)^```|START_START[ \t\r]*\n([\s\S]*?)^END_END)[ \t\r]*$/gm,(_,a,b)=>'\n@@L'+(live.push(a??b)-1)+'@@\n');
   const keep=(t,d)=>{store.push([t,d]);return '@@M'+(store.length-1)+'@@'};
   src=src.replace(/\$\$([\s\S]+?)\$\$/g,(_,t)=>keep(t,1))
          .replace(/\\\[([\s\S]+?)\\\]/g,(_,t)=>keep(t,1))
@@ -430,6 +430,7 @@ async function renderNote(){
    <button onclick="ins('\n| A | B |\n|---|---|\n| 1 | 2 |\n')">▦</button><button onclick="wrap('\`','\`','code')">&lt;/&gt;</button>
    <button onclick="voice(this)" title="Voice note">🎤</button>
    <button onclick="addAudio()" title="Audio import">🎵</button>
+   <button onclick="mediaList()" title="Image / audio hatao">🗑📎</button>
    <button id="pb" onclick="togglePrev()">👁</button>
   </div>
   <input type="file" id="fi" accept="image/*" multiple hidden>
@@ -457,10 +458,16 @@ async function renderNote(){
 function toggleEdit(){doSave();editing=!editing;renderNote()}
 let blocks=[],open_=-1;
 // khali line par todta hai, par code, $$ aur <details> ko ek saath rakhta hai
+// '' = bahar, 'S' = START_START ke andar, '`' = ``` ke andar
+function fence(l,c){
+  if(c==='S')return /^END_END\s*$/.test(l)?'':c;
+  if(c)return /^\s*```/.test(l)?'':c;
+  return /^START_START\s*$/.test(l)?'S':/^\s*```/.test(l)?'`':'';
+}
 function split(src){
-  const out=[];let cur=[],code=false,math=false,det=0;
+  const out=[];let cur=[],code='',math=false,det=0;
   for(const l of src.split('\n')){
-    if(/^\s*```/.test(l))code=!code;
+    code=fence(l,code);
     if(!code){
       if((l.split('$$').length-1)%2)math=!math;
       det+=(l.match(/<details/g)||[]).length-(l.match(/<\/details>/g)||[]).length;
@@ -504,10 +511,10 @@ function pvClick(e){
 }
 // k-wan checklist item tick/untick (code block ke andar wale nahi ginta)
 function toggleTask(src,k){
-  let code=false,i=0;
+  let code='',i=0;
   return src.split('\n').map(l=>{
-    if(/^\s*```/.test(l)){code=!code;return l}
-    if(code)return l;
+    const was=code;code=fence(l,code);
+    if(was||code)return l;
     return l.replace(/^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])(?=\s)/,(m,a,v,b)=>i++===k?a+(v===' '?'x':' ')+b:m);
   }).join('\n');
 }
@@ -805,6 +812,24 @@ function addAudio(){
   };
   window.picking=i;i.click();
 }
+async function mediaList(){
+  if(!$('#pv').hidden)await togglePrev();
+  const ta=$('#ta'),p=$('#cp'),re=/!\[[^\]]*\]\((\/img\/[^)\s]+)[^)]*\)|<(?:img|audio)\b[^>]*?src="(\/img\/[^"]+)"[^>]*>(?:\s*<\/audio>)?/g;
+  const list=[...ta.value.matchAll(re)];
+  p.hidden=false;p.style.cssText='max-height:70vh;overflow:auto';
+  p.innerHTML=(list.length?list.map((m,i)=>{const u=esc(m[1]||m[2]);
+    return `<p>${/^<audio/.test(m[0])?`<audio controls src="${u}" style="width:100%"></audio>`:`<img src="${u}" style="max-width:100%;max-height:140px">`}<br><button data-i="${i}">🗑 Hatao</button></p>`}).join(''):'<p>Is note me koi image ya audio nahi hai.</p>')+'<button id="mx">✕ Band karo</button>';
+  $('#mx').onclick=()=>p.hidden=true;
+  p.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('Ye file hata dein?'))return;
+    const m=list[b.dataset.i];
+    ta.value=ta.value.slice(0,m.index)+ta.value.slice(m.index+m[0].length);
+    ta.dispatchEvent(new Event('input'));await doSave();
+    if(!pending)await api('DELETE','/api/media/'+(m[1]||m[2]).slice(5));
+    mediaList();
+  });
+}
+addEventListener('hashchange',()=>$('#cp').hidden=true);
 /* resume */
 const zk=()=>location.hash||'#/';
 if(!location.hash&&L.last)history.replaceState(null,'',L.last);

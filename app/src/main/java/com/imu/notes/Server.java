@@ -248,6 +248,10 @@ class Server {
             d.put("subjects", sorted(d.getJSONArray("subjects"), b.getJSONArray("ids")));
             return ok;
         }
+        if (type.equals("media") && m.equals("DELETE") && id != null && id.matches("\\w[\\w.-]*")) {
+            if (!d.toString().contains(id)) new File(img, id).delete(); // kahin aur use ho rahi ho to file rehne do
+            return ok;
+        }
         if (id == null) { // naya subject
             if (name.isEmpty()) throw new Http(400);
             JSONObject s = new JSONObject().put("id", nid()).put("name", name).put("chapters", new JSONArray());
