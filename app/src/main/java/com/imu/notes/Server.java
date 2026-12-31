@@ -305,6 +305,7 @@ class Server {
             if (b.has("content")) n.put("content", b.getString("content"));
             if (b.has("highlights")) n.put("highlights", b.getJSONArray("highlights"));
             if (b.has("hc")) n.put("hc", b.getString("hc"));
+            if (b.has("live")) n.put("live", b.getJSONObject("live"));
             n.put("updated", now());
             return new JSONObject().put("updated", n.getLong("updated"));
         } else {

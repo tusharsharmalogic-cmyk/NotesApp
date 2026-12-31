@@ -186,19 +186,32 @@ function liveBox(code,key){
     +'});'
     +'new ResizeObserver(function(){parent.postMessage({h:document.documentElement.getBoundingClientRect().height},"*")}).observe(document.documentElement);'
     +'})();<\/script>';
-  const page='<!doctype html><html data-theme="'+t.theme+'" style="'+cssVars+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+katexHead+'<style>body{margin:0;font:16px/1.5 system-ui;background:transparent;color:var(--ink)}img,svg,canvas{max-width:100%}.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}</style>'+bridge+'</head><body>'+rendered+'</body></html>';
+  // sandbox me asli localStorage nahi chalta, isliye note me save hone wala naya localStorage
+  const saved=JSON.stringify(findN(key.split(':')[0])?.n.live?.ls||{}).replace(/</g,'\\u003c');
+  const shim='<script>(function(){var d=Object.assign(Object.create(null),'+saved+');'
+    +'function put(){parent.postMessage({type:"live-ls",val:Object.assign({},d)},"*")}'
+    +'Object.defineProperty(window,"localStorage",{configurable:true,value:{'
+    +'getItem:function(k){return k in d?d[k]:null},setItem:function(k,v){d[k]=String(v);put()},'
+    +'removeItem:function(k){delete d[k];put()},clear:function(){for(var k in d)delete d[k];put()},'
+    +'key:function(i){var k=Object.keys(d)[i];return k===undefined?null:k},get length(){return Object.keys(d).length}}});'
+    +'})();<\/script>';
+  const page='<!doctype html><html data-theme="'+t.theme+'" style="'+cssVars+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+shim+katexHead+'<style>body{margin:0;font:16px/1.5 system-ui;background:transparent;color:var(--ink)}img,svg,canvas{max-width:100%}.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}</style>'+bridge+'</head><body>'+rendered+'</body></html>';
   return `<iframe class="live" data-live-key="${esc(key)}" sandbox="allow-scripts" srcdoc="${esc(page)}"></iframe><small class="lh">✏️ Code edit karne ke liye yahan tap karo</small>`;
 }
+const liveT={};
 addEventListener('message',e=>{
   const f=[...document.querySelectorAll('iframe.live')].find(f=>f.contentWindow===e.source);
   if(!f||!e.data)return;
   if(e.data.h>0)f.style.height=Math.min(Math.ceil(e.data.h),12000)+'px';
   const k=f.dataset.liveKey;
   if(!k)return;
-  if(e.data.type==='live-save'){
-    try{localStorage.setItem('live:'+k,JSON.stringify(e.data.val))}catch(_){}
-  }else if(e.data.type==='live-load'){
-    let val=null;try{const raw=localStorage.getItem('live:'+k);if(raw!==null)val=JSON.parse(raw)}catch(_){}
+  const nid=k.split(':')[0],n=findN(nid)?.n,t=e.data.type;
+  if(n&&(t==='live-save'||t==='live-ls')){
+    (n.live=n.live||{})[t==='live-ls'?'ls':k]=e.data.val;
+    clearTimeout(liveT[nid]);liveT[nid]=setTimeout(()=>api('PATCH','/api/notes/'+nid,{live:n.live}),400);
+  }else if(t==='live-load'){
+    let val=n?.live?.[k]??null;
+    if(val===null)try{val=JSON.parse(localStorage.getItem('live:'+k))}catch(_){}
     f.contentWindow.postMessage({type:'live-data',val},'*');
   }
 });
